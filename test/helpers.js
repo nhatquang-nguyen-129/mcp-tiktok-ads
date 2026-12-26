@@ -1,0 +1,110 @@
+// Dụng cụ test dùng chung: cấu hình giả, TikTok giả (chặn ở tầng fetch nên client và guard thật vẫn chạy), Google giả.
+import { PATHS } from '../src/config.js';
+import { rulePaths, deploymentLabel } from '../src/deployment.js';
+import { loadNaming } from '../src/rules-config.js';
+import { loadBudgetSheet } from '../src/budget.js';
+import { loadAgent } from '../src/agent-config.js';
+import { createClient } from '../src/tiktok.js';
+
+export const ACCOUNT_ID = '7000000000000000001';
+export const CAT = 'Engage|KIDS|NAT|Nutrition|2026|Dec|6sView|Category|SuaBot|SuaBot';
+export const HERO = 'Engage|KIDS|NAT|Nutrition|2026|Dec|6sView|HeroSKU|Hoppi|Hoppi';
+export const DEPLOYMENT = Object.freeze({ company: 'kids', project: 'mcp-test-project', department: 'marketing', account: 'main' });
+const rules = rulePaths(PATHS.rules, DEPLOYMENT);
+export const NAMING = loadNaming(rules.dir);
+
+export function testConfig(over = {}) {
+  return {
+    deployment: DEPLOYMENT,
+    label: deploymentLabel(DEPLOYMENT),
+    environment: 'prod',
+    accountLabel: 'KidsPlaza',
+    rules,
+    token: 'TOKEN_GIA_123456789',
+    accountId: ACCOUNT_ID,
+    allowWrite: true,
+    allowActivate: true,
+    tracks: ['Category'],
+    naming: NAMING,
+    budgetSheet: loadBudgetSheet(rules.dir, NAMING),
+    agent: loadAgent(rules.dir),
+    apiVersion: 'v1.3',
+    retryMs: 0,
+    publicUrl: 'http://localhost:8080',
+    allowedEmails: ['owner@example.com'],
+    planTtlMinutes: 5,
+    maxAppliesPerDay: 20,
+    policyVersion: '1.0.0+test',
+    googleClientId: 'gid',
+    googleClientSecret: 'gsecret',
+    signingKey: 'k'.repeat(40),
+    ...over,
+  };
+}
+
+const camp = (id, name, o = {}) => ({ advertiser_id: ACCOUNT_ID, campaign_id: id, campaign_name: name, operation_status: 'ENABLE', objective_type: 'VIDEO_VIEWS', campaign_automation_type: 'MANUAL', budget: 0, budget_mode: 'BUDGET_MODE_INFINITE', ...o });
+
+/** TikTok giả ở tầng fetch. calls ghi mọi request; on(path, fn) thay phản hồi: fn({ params, body }) → { status?, json }. */
+export function fakeTikTok(cfg) {
+  const db = {
+    campaigns: [camp('101', CAT), camp('102', CAT, { campaign_automation_type: 'UPGRADED_SMART_PLUS', operation_status: 'DISABLE' }), camp('103', HERO)],
+    adgroups: [{ advertiser_id: ACCOUNT_ID, adgroup_id: '201', adgroup_name: 'NAT|All', campaign_id: '101', operation_status: 'ENABLE' }],
+    ads: [{ advertiser_id: ACCOUNT_ID, ad_id: '301', ad_name: 'Ad 1', adgroup_id: '201', campaign_id: '101', operation_status: 'ENABLE' }],
+    reports: { AUCTION_CAMPAIGN: [], AUCTION_ADGROUP: [], AUCTION_AD: [] },
+    identities: [
+      { identity_id: 'idn-1', identity_type: 'BC_AUTH_TT', display_name: 'KidsPlaza', identity_authorized_bc_id: 'bc-9' },
+      { identity_id: 'idn-2', identity_type: 'AUTH_CODE', display_name: 'Mẹ Bỉm' },
+    ],
+  };
+  const calls = [];
+  const overrides = {};
+  const page = (list) => ({ list, page_info: { page: 1, total_page: 1 } });
+  const byId = (list, key) => ({ params }) => {
+    const ids = params.filtering?.[`${key}s`];
+    return page(ids ? list().filter((x) => ids.includes(x[key])) : list());
+  };
+  const setStatus = (list, key) => ({ body }) => {
+    for (const o of list()) if (body[`${key}s`].includes(o[key])) o.operation_status = body.operation_status;
+    return {};
+  };
+  const routes = {
+    '/advertiser/info/': () => ({ list: [{ advertiser_id: ACCOUNT_ID, name: 'KidsPlaza TikTok', currency: 'VND', timezone: 'Asia/Jakarta', status: 'STATUS_ENABLE' }] }),
+    '/campaign/get/': byId(() => db.campaigns, 'campaign_id'),
+    '/adgroup/get/': byId(() => db.adgroups, 'adgroup_id'),
+    '/ad/get/': byId(() => db.ads, 'ad_id'),
+    '/report/integrated/get/': ({ params }) => page(db.reports[params.data_level]),
+    '/identity/get/': () => ({ identity_list: db.identities }),
+    '/identity/video/info/': ({ params }) => ({ video_detail: { text: `Bài ${params.item_id}`, item_type: 'VIDEO' } }),
+    '/campaign/status/update/': setStatus(() => db.campaigns, 'campaign_id'),
+    '/adgroup/status/update/': setStatus(() => db.adgroups, 'adgroup_id'),
+    '/ad/status/update/': setStatus(() => db.ads, 'ad_id'),
+  };
+  async function fetchImpl(url, { method, headers, body }) {
+    const u = new URL(url);
+    const path = u.pathname.replace(`/open_api/${cfg.apiVersion}`, '');
+    const parse = (v) => (/^[[{]/.test(v) ? JSON.parse(v) : v);
+    const call = { method, path, host: u.host, headers, url, params: Object.fromEntries([...u.searchParams].map(([k, v]) => [k, parse(v)])), body: body ? JSON.parse(body) : undefined };
+    calls.push(call);
+    const custom = overrides[path]?.(call);
+    if (custom) return new Response(typeof custom.json === 'string' ? custom.json : JSON.stringify(custom.json), { status: custom.status ?? 200 });
+    return new Response(JSON.stringify({ code: 0, message: 'OK', data: routes[path](call) }));
+  }
+  return {
+    db,
+    calls,
+    posts: () => calls.filter((c) => c.method === 'POST').map(({ path, body }) => ({ path, body })),
+    on: (path, fn) => (overrides[path] = fn),
+    client: createClient(cfg, { fetchImpl }),
+  };
+}
+
+/** Google giả: exchange(code) đọc email từ code dạng "email|nonce". */
+export function fakeGoogle({ verified = true } = {}) {
+  return {
+    authUrl: (state, nonce) => `https://accounts.example/auth?state=${encodeURIComponent(state)}&nonce=${encodeURIComponent(nonce)}`,
+    async exchange(code) {
+      const [email, nonce] = String(code).split('|');
+      return { email, emailVerified: verified, nonce };
+    },
+  };
+}

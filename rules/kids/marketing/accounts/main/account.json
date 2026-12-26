@@ -1,0 +1,9 @@
+{
+  "_note": "Tài khoản ACCOUNT=main (COMPANY=kids, DEPARTMENT=marketing). Không bí mật. Token, advertiser ID, ID sheet nằm ở Secret Manager.",
+  "environment": "prod",
+  "label": "KidsPlaza",
+  "allow_write": false,
+  "_allow_write": "Giai đoạn 1 chỉ đọc. Chỉ mở khi người dùng chốt quy tắc TikTok, app có quyền ghi và đã thử trên campaign thật.",
+  "allow_activate": false,
+  "tracks": []
+}

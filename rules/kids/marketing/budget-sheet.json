@@ -1,0 +1,19 @@
+{
+  "_note": "Cấu trúc sheet chép từ mcp-facebook-ads, chỉ đổi platform. Chưa thử với sheet thật: giá trị platform của dòng TikTok có đúng là \"TikTok\" không. ID sheet nằm ở Secret Manager.",
+  "tab": "m{MM}{YYYY}",
+  "header_row": 1,
+  "filters": { "platform": "TikTok" },
+  "match_columns": {
+    "objective": "objective",
+    "budget_group": "budget_group",
+    "region": "region",
+    "category_level_1": "category_level_1",
+    "optimization": "optimization",
+    "track": "track",
+    "pillar": "pillar",
+    "group": "group"
+  },
+  "month_column": "month",
+  "low_remaining_pct": 10,
+  "budget_columns": { "initial": "initial_budget", "adjusted": "adjusted_budget", "additional": "additional_budget" }
+}

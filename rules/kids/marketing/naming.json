@@ -1,0 +1,5 @@
+{
+  "_note": "Thứ tự thành phần trong tên campaign, ngăn bằng |. Theo cách etl-tiktok-ads đang tách tên campaign TikTok; year, month ở vị trí 5 và 6 lấy theo naming của Facebook, chưa đối chiếu với tên campaign TikTok thật.",
+  "campaign": ["objective", "budget_group", "region", "category_level_1", "year", "month", "optimization", "track", "pillar", "group"],
+  "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+}

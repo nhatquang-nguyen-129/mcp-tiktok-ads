@@ -1,0 +1,6 @@
+{
+  "_note": "Phần riêng của business cho agent: hướng dẫn thêm khi kết nối (instructions), mô tả thêm cho từng tool (tools), mã rule trong thông báo (rule_refs).",
+  "instructions": "KidsPlaza: quy tắc set quảng cáo TikTok CHƯA được chốt. Không lấy quy tắc của Facebook áp cho TikTok, không tự suy ra quy tắc.",
+  "tools": {},
+  "rule_refs": {}
+}
