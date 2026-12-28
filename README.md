@@ -4,7 +4,7 @@
 
 This repository provides an internal **MCP server** on **Google Cloud Run** that lets **Claude** work with **TikTok Ads** through a custom connector. Claude only drafts plans, and **every change is approved by a human** before it reaches TikTok.
 
-The architecture follows `mcp-facebook-ads`. The server is currently **read-only**: reports, campaigns, TikTok posts and the budget sheet.
+The architecture follows `mcp-facebook-ads`. The server is currently **read-only**: reports, campaigns, TikTok posts, and budget reports and suggestions from the budget sheet.
 
 ---
 

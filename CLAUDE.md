@@ -10,7 +10,7 @@ Giai đoạn 1, **chỉ đọc** (`allow_write: false`). Chưa deploy, chưa g�
 
 - [ ] App TikTok riêng, token và 5 secret (docs/01, docs/03). Người dùng làm.
 - [ ] Chạy `check`, đối chiếu `report` với TikTok Ads Manager, xác minh danh sách ở docs/02 mục 6.
-- [ ] Người dùng chốt quy tắc TikTok (`rules/kids/marketing/README.md`).
+- [ ] Người dùng chốt quy tắc TikTok (`rules/kids/marketing/README.md`), gồm các quy tắc ngân sách tạm ở `budget.md`.
 - [ ] Đối chiếu `naming.json` và `budget-sheet.json` với tên campaign và sheet thật.
 - [ ] Nhánh Smart+ cho lệnh ghi: hầu hết ad đang chạy là Smart+.
 
@@ -22,7 +22,8 @@ Xong việc nào thì xoá dòng đó.
 - **Chỉ `src/tiktok.js` gọi TikTok API.** Không gọi trực tiếp bằng curl, script hay `node -e`.
 - Không tự đổi `allow_write`, `allow_activate`, `tracks`: người dùng quyết định.
 - **Code generic, phần riêng của business chỉ nằm trong `rules/{COMPANY}/{DEPARTMENT}/`** hoặc biến môi trường. Không thêm tool nhận company, account hay advertiser làm tham số.
-- Không lấy quy tắc Facebook áp cho TikTok khi người dùng chưa chốt.
+- Không lấy quy tắc Facebook áp cho TikTok khi người dùng chưa chốt. Quy tắc tương đồng người dùng cho mang sang thì ghi rõ là **tạm** (`budget.md` B2 đến B5).
+- Agent: câu hỏi trả lời trong chat, plan chỉ để duyệt thay đổi; một đề xuất = một link, đặt ở dòng cuối. **Không bao giờ chuyển tiền giữa các nền tảng.**
 - Sửa `src/guard/` thì phải có test và nêu rõ trong báo cáo để người dùng review. Không khớp quy tắc cho phép thì từ chối.
 - Không thêm tool để duyệt plan, bật/tắt dừng khẩn cấp hay đọc bí mật. `/approve`, `/halt` chỉ dành cho người.
 - Tiền VND, không có số lẻ: 1 đơn vị API = 1 ₫, không nhân/chia 100. Giờ Việt Nam.
