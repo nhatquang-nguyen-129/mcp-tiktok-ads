@@ -46,11 +46,26 @@ export function planHash(record) {
   return createHash('sha256').update(canonical(body)).digest('hex');
 }
 
-/** Kiểm tra cấu trúc. Dùng cho cả lúc lập plan và lúc apply. */
+/** Op ghi sheet ngân sách (luôn đứng đầu plan) và op gửi TikTok (sau đó). */
+export const sheetOpsOf = (plan) => (plan?.ops ?? []).filter((o) => o.method === 'SHEET');
+export const adsOpsOf = (plan) => (plan?.ops ?? []).filter((o) => o.method !== 'SHEET');
+
+/**
+ * Kiểm tra cấu trúc: các op SHEET (ghi sheet ngân sách, cùng một tab) đứng đầu, sau đó các op POST gửi TikTok.
+ * Dùng cho cả lúc lập plan và lúc apply.
+ */
 export function validatePlanStructure(plan, cfg) {
   if (!plan || plan.schema_version !== SCHEMA_VERSION || !Array.isArray(plan.ops) || plan.ops.length === 0) throw new Error('Plan sai định dạng.');
   if (String(plan.account_id) !== cfg.accountId) throw new Error('Plan dành cho tài khoản quảng cáo khác cấu hình hiện tại.');
+  const firstAds = plan.ops.findIndex((o) => o.method !== 'SHEET');
+  const sheetEnd = firstAds === -1 ? plan.ops.length : firstAds;
   plan.ops.forEach((op, i) => {
+    if (i < sheetEnd) {
+      const p = op.params;
+      if (!p || typeof p.tab !== 'string' || !Number.isInteger(p.row) || typeof p.column !== 'string' || !/^[A-Z]+\d+$/.test(p.a1 ?? '')) throw new Error(`Op #${i + 1} sai định dạng.`);
+      if (p.tab !== plan.ops[0].params.tab) throw new Error('Các ô sheet của một plan phải cùng một tab.');
+      return;
+    }
     if (op.method !== 'POST' || typeof op.path !== 'string' || !op.params || !op.target?.id || !op.target?.type) throw new Error(`Op #${i + 1} sai định dạng.`);
   });
 }

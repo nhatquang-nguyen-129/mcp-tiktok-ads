@@ -15,5 +15,32 @@
   },
   "month_column": "month",
   "low_remaining_pct": 10,
-  "budget_columns": { "initial": "initial_budget", "adjusted": "adjusted_budget", "additional": "additional_budget" }
+  "budget_columns": { "initial": "initial_budget", "adjusted": "adjusted_budget", "additional": "additional_budget" },
+  "manage": {
+    "_note": "Quản lý ngân sách trong sheet, giải thích ở budget.md. TẠM: mọi con số và danh sách dưới đây lấy theo quy tắc Facebook (campaign.md C29), người dùng chưa chốt cho TikTok. Chỉ đọc, ghi dòng có platform_column bằng giá trị trong filters và budget_group thuộc budget_groups.",
+    "platform_column": "platform",
+    "group_column": "budget_group",
+    "budget_groups": ["KIDS"],
+    "label_columns": ["region", "category_level_1", "track", "pillar", "group", "optimization"],
+    "protected_tabs": ["budget_cap", "category_level_2", "Taxonomy"],
+    "cap": {
+      "tab": "budget_cap",
+      "columns": { "month": "month", "budget_group": "budget_group", "platform": "platform", "cap_type": "cap_type", "amount": "cap_budget" },
+      "types": { "initial": "initial", "additional": "additional" }
+    },
+    "history_months": 3,
+    "keep_if_spent_pct": 50,
+    "reserve_pct": 10,
+    "allocation_rounding": { "small": 5000000, "step": 10000000 },
+    "default_allocation": { "column": "track", "values": ["Category", "Local", "HeroSKU"], "exclude": { "group": ["Livestream"] } },
+    "round_to": 100000,
+    "transfer": { "pace_days": 7, "buffer_pct": 10, "min_transfer": 500000 },
+    "max_ops_per_plan": 200
+  },
+  "taxonomy": {
+    "_note": "Bảng phân loại sản phẩm dùng chung với bản Facebook. Agent chỉ đọc.",
+    "tab": "category_level_2",
+    "show_columns": ["category_level_1", "category_level_2_code", "category_level_2_name", "pillar", "ad_code_actual", "ad_code", "category_level_3_name", "category_level_3_name_en"],
+    "max_rows": 60
+  }
 }

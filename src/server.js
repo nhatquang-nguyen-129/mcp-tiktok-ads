@@ -5,7 +5,7 @@ import { firestoreDatabase } from './deployment.js';
 import { createClient } from './tiktok.js';
 import { createGoogleLogin } from './auth/google.js';
 import { createApp } from './app.js';
-import { createBudgetLookup, createSheetsFetcher } from './budget.js';
+import { createBudgetLookup, createSheetsIO } from './budget.js';
 
 installConsoleRedaction();
 
@@ -17,8 +17,10 @@ async function main() {
   const store = await createFirestoreStore({ projectId: cfg.deployment.project, databaseId: firestoreDatabase(cfg.deployment) });
   const client = createClient(cfg);
   // File ngân sách: cần cả ID sheet (Secret Manager) và budget-sheet.json; thiếu một trong hai thì tính năng tắt.
-  const budget = cfg.budgetSheetId && cfg.budgetSheet ? createBudgetLookup({ config: cfg.budgetSheet, fetchTab: createSheetsFetcher(cfg.budgetSheetId), client }) : null;
-  const app = createApp({ cfg, store, client, budget, google: await createGoogleLogin(cfg) });
+  // allow_write: false => chỉ xin quyền đọc sheet, không có hàm ghi.
+  const sheets = cfg.budgetSheetId && cfg.budgetSheet ? createSheetsIO(cfg.budgetSheetId, { allowWrite: cfg.allowWrite }) : null;
+  const budget = sheets ? createBudgetLookup({ config: cfg.budgetSheet, fetchTab: sheets.read, client }) : null;
+  const app = createApp({ cfg, store, client, budget, sheets, google: await createGoogleLogin(cfg) });
   const port = Number(process.env.PORT || 8080);
   app.listen(port, () => console.log(`mcp-tiktok-ads ${cfg.policyVersion} đang chạy ở cổng ${port}, ${cfg.label} (${cfg.environment})`));
 }

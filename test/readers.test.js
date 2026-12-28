@@ -3,7 +3,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { report, resolveRange } from '../src/report.js';
 import { check } from '../src/check.js';
-import { listCampaigns, listIdentities, readPost, parsePostId } from '../src/core/readers.js';
+import { listCampaigns, listIdentities, readPost, parsePostId, expandShareLink } from '../src/core/readers.js';
 import { createBudgetLookup, budgetState, budgetMarkdown } from '../src/budget.js';
 import { testConfig, fakeTikTok, CAT, HERO } from './helpers.js';
 
@@ -45,6 +45,23 @@ describe('bài viết', () => {
     assert.equal(parsePostId('7300000000000000001'), '7300000000000000001');
     for (const bad of ['https://vt.tiktok.com/ZS123/', 'https://evil.com/tiktok.com/@a/video/7300000000000000001', '']) assert.throws(() => parsePostId(bad), /Không nhận ra bài/);
   });
+  test('link rút gọn: đi theo chuyển hướng, chỉ tới host tiktok.com', async () => {
+    const seen = [];
+    const hop = (map) => async (url) => {
+      seen.push(url);
+      return new Response(null, map[url] ? { status: 301, headers: { location: map[url] } } : { status: 200 });
+    };
+    const full = 'https://www.tiktok.com/@kidsplaza/video/7300000000000000001?_r=1';
+    assert.equal(await expandShareLink('https://vt.tiktok.com/ZS1/', hop({ 'https://vt.tiktok.com/ZS1/': 'https://www.tiktok.com/t/ZS1/', 'https://www.tiktok.com/t/ZS1/': full })), full);
+    seen.length = 0;
+    for (const to of ['https://evil.com/@a/video/7300000000000000001', 'http://www.tiktok.com/@a/video/7300000000000000001', 'https://tiktok.com.evil.com/x', undefined]) {
+      await assert.rejects(expandShareLink('https://vm.tiktok.com/ZS2/', hop({ 'https://vm.tiktok.com/ZS2/': to })), /link rút gọn/);
+    }
+    assert.deepEqual([...new Set(seen)], ['https://vm.tiktok.com/ZS2/']);
+    seen.length = 0;
+    for (const same of ['7300000000000000001', full, 'https://evil.com/t/x']) assert.equal(await expandShareLink(same, hop({})), same);
+    assert.equal(seen.length, 0);
+  });
   test('BC_AUTH_TT gửi kèm BC ID, loại khác thì không', async () => {
     const t = fakeTikTok(testConfig());
     assert.match(await readPost(t.client, '7300000000000000001', 'idn-1'), /Bài 7300000000000000001/);
@@ -63,7 +80,7 @@ describe('bài viết', () => {
 
 describe('ngân sách', () => {
   const HEAD = ['platform', 'objective', 'budget_group', 'region', 'category_level_1', 'month', 'optimization', 'track', 'pillar', 'group', 'initial_budget', 'adjusted_budget', 'additional_budget'];
-  const line = (platform, initial = 10_000_000) => [platform, 'Engage', 'KIDS', 'NAT', 'Nutrition', '2026-12-01', '6sView', 'Category', 'SuaBot', 'SuaBot', initial, '-1.000.000', ''];
+  const line = (platform, initial = 10_000_000) => [platform, 'Video', 'KIDS', 'NAT', 'Nutrition', '2026-12-01', '6sView', 'Category', 'SuaBot', 'SuaBot', initial, '-1.000.000', ''];
   const now = Date.parse('2026-12-15T05:00:00Z');
   const setup = (rows, spend) => {
     const cfg = testConfig();

@@ -2,4 +2,5 @@
 export { GuardError, HaltError } from './errors.js';
 export { parseVnd, formatVnd } from './money.js';
 export { campaignTrack, assertTrackInScope } from './scope.js';
+export { sheetOpsProblems, allocationAllowed, writableTabs, tabOf, vnYm, addMonths, colLetter } from './sheet.js';
 export { assertWriteAllowed, WRITE_ENDPOINTS, STATUSES, statusEndpoint } from './rules.js';

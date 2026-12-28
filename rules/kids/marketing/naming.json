@@ -1,5 +1,7 @@
 {
-  "_note": "Thứ tự thành phần trong tên campaign, ngăn bằng |. Theo cách etl-tiktok-ads đang tách tên campaign TikTok; year, month ở vị trí 5 và 6 lấy theo naming của Facebook, chưa đối chiếu với tên campaign TikTok thật.",
+  "_note": "Thứ tự thành phần trong tên campaign, ngăn bằng |. Đã đối chiếu 8 thành phần đầu và pillar với một campaign TikTok thật (2026-12-28).",
   "campaign": ["objective", "budget_group", "region", "category_level_1", "year", "month", "optimization", "track", "pillar", "group"],
+  "_agent_objectives": "Loại campaign agent được thay đổi (người dùng chốt 2026-12-28). Loại khác: guard từ chối, chỉ đọc.",
+  "agent_objectives": ["Reach", "Video"],
   "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 }

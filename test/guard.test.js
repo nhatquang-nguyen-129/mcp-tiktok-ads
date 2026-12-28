@@ -45,6 +45,12 @@ describe('Guard: mặc định từ chối', () => {
     denied('OUT_OF_SCOPE', req(), { config: config(), target: target({ campaign_name: 'Camp test' }) });
     denied('OUT_OF_SCOPE', req(), { config: config({ tracks: [] }), target: target() });
   });
+  test('chỉ campaign Reach và Video; chưa khai báo loại nào thì chặn hết', () => {
+    const as = (objective) => target({ campaign_name: CAT.replace(/^Video/, objective) });
+    assertWriteAllowed(req(), { config: config(), target: as('Reach') });
+    for (const o of ['Engage', 'Sales', 'Traffic', 'video']) denied('OUT_OF_SCOPE', req(), { config: config(), target: as(o) });
+    denied('OUT_OF_SCOPE', req(), { config: config({ nameShape: { ...NAMING, agentObjectives: undefined } }), target: target() });
+  });
   test('bật cần allow_activate, tắt thì không', () => {
     const on = req({ params: { campaign_ids: ['101'], operation_status: 'ENABLE' } });
     denied('ACTIVATE_DISABLED', on, { config: config({ allowActivate: false }), target: target() });

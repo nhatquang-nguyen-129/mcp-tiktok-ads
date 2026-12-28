@@ -28,16 +28,18 @@ export function parseAccount(json) {
   return Object.freeze({ environment: json.environment, label: json.label.trim(), allowWrite: flag('allow_write'), allowActivate: flag('allow_activate'), tracks: Object.freeze([...new Set(tracks)]) });
 }
 
-/** naming.json: thứ tự thành phần trong tên campaign, phải có track, year, month. Hàm thuần. */
+/** naming.json: thứ tự thành phần trong tên campaign, phải có objective, track, year, month. Thiếu agent_objectives => không loại nào được ghi. Hàm thuần. */
 export function parseNaming(json) {
   const bad = (m) => {
     throw new Error(`naming.json: ${m}`);
   };
   const parts = json?.campaign;
   if (!Array.isArray(parts) || parts.length < 2 || parts.some((p) => typeof p !== 'string' || !p) || new Set(parts).size !== parts.length) bad('campaign phải là danh sách tên thành phần, không trùng.');
-  for (const k of ['track', 'year', 'month']) if (!parts.includes(k)) bad(`campaign thiếu thành phần ${k}.`);
+  for (const k of ['objective', 'track', 'year', 'month']) if (!parts.includes(k)) bad(`campaign thiếu thành phần ${k}.`);
   if (!Array.isArray(json.months) || json.months.length !== 12) bad('months phải có 12 mã tháng.');
-  return Object.freeze({ parts: Object.freeze([...parts]), segments: parts.length, track: parts.indexOf('track'), year: parts.indexOf('year'), month: parts.indexOf('month'), months: Object.freeze([...json.months]) });
+  const objectives = json.agent_objectives ?? [];
+  if (!Array.isArray(objectives) || objectives.some((o) => typeof o !== 'string' || !o)) bad('agent_objectives phải là danh sách objective.');
+  return Object.freeze({ objective: parts.indexOf('objective'), agentObjectives: Object.freeze([...objectives]), parts: Object.freeze([...parts]), segments: parts.length, track: parts.indexOf('track'), year: parts.indexOf('year'), month: parts.indexOf('month'), months: Object.freeze([...json.months]) });
 }
 
 export const loadAccount = (accountDir) => parseAccount(readJson(accountDir, 'account.json'));
