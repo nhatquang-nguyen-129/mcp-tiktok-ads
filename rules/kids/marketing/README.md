@@ -1,11 +1,12 @@
 # Quy tắc TikTok Ads — KidsPlaza
 
-**Trạng thái: chưa chốt.** Tài khoản đang ở chế độ chỉ đọc. Không lấy quy tắc của Facebook áp cho TikTok.
+**Trạng thái: chưa chốt hết.** Quy trình và thông số set camp `Reach`, `Video` ở `post-ads.md` (người dùng chốt 2026-12-28). Tài khoản đang ở chế độ chỉ đọc. Quy tắc nào lấy tạm theo Facebook thì ghi rõ là tạm; ngoài ra không lấy quy tắc Facebook áp cho TikTok.
 
 | File | Nội dung | Trạng thái |
 |---|---|---|
-| `naming.json` | Thứ tự 10 thành phần trong tên campaign | Tạm, theo cách ETL đang đọc |
-| `budget-sheet.json` | Cách tìm dòng ngân sách TikTok trong sheet | Tạm, chưa thử với sheet thật |
+| `naming.json` | Thứ tự 10 thành phần trong tên campaign | Đã đối chiếu với một camp thật |
+| `budget.md`, `budget-sheet.json` | Tìm dòng ngân sách TikTok, trần, phân bổ, điều chuyển | Tạm theo Facebook, chưa thử với sheet thật |
+| `post-ads.md` | Quy trình set camp từ bài, gồm Spark Ads | Đã chốt phần lớn cho `Reach`, `Video`; còn 2 câu hỏi ở cuối file |
 | `account.json` | Chế độ đọc / ghi, track agent được làm | Chỉ đọc |
 
 ## Tên campaign
@@ -14,9 +15,15 @@
 
 ## Cần người dùng chốt trước khi mở ghi
 
-1. Mục tiêu và `optimization` nào được dùng, ứng với mục tiêu nào trên TikTok.
-2. Tên ad group và tên ad.
-3. Ngân sách đặt ở campaign hay ad group, theo ngày hay trọn đời, trần và bước tăng.
-4. Identity nào được dùng cho track nào; xử lý khi ủy quyền Spark Ads sắp hết hạn.
-5. Campaign Smart+: agent được sửa những gì.
-6. Track nào agent được làm (`tracks` trong `account.json`).
+1. Hai câu hỏi ở cuối `post-ads.md`, và quy tắc ad code P10.
+2. Identity nào được dùng cho track nào.
+3. Campaign Smart+: agent được sửa những gì.
+4. Track nào agent được làm (`tracks` trong `account.json`).
+5. Các quy tắc tạm B2 đến B5 trong `budget.md`: giữ hay đổi cho TikTok.
+
+## Quy tắc Facebook có thể tương đồng, chưa đưa vào
+
+Cần người dùng quyết định vì con số là của Facebook:
+
+- Lệnh "tối ưu chi tiêu" hằng ngày.
+- Campaign store location (`StoreSet`) chỉ tạo tay.
