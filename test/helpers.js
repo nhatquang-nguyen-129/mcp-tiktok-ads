@@ -7,8 +7,8 @@ import { loadAgent } from '../src/agent-config.js';
 import { createClient } from '../src/tiktok.js';
 
 export const ACCOUNT_ID = '7000000000000000001';
-export const CAT = 'Engage|KIDS|NAT|Nutrition|2026|Dec|6sView|Category|SuaBot|SuaBot';
-export const HERO = 'Engage|KIDS|NAT|Nutrition|2026|Dec|6sView|HeroSKU|Hoppi|Hoppi';
+export const CAT = 'Video|KIDS|NAT|Nutrition|2026|Dec|6sView|Category|SuaBot|SuaBot';
+export const HERO = 'Video|KIDS|NAT|Nutrition|2026|Dec|6sView|HeroSKU|Hoppi|Hoppi';
 export const DEPLOYMENT = Object.freeze({ company: 'kids', project: 'mcp-test-project', department: 'marketing', account: 'main' });
 const rules = rulePaths(PATHS.rules, DEPLOYMENT);
 export const NAMING = loadNaming(rules.dir);
@@ -34,7 +34,7 @@ export function testConfig(over = {}) {
     allowedEmails: ['owner@example.com'],
     planTtlMinutes: 5,
     maxAppliesPerDay: 20,
-    policyVersion: '1.0.0+test',
+    policyVersion: '1.1.0+test',
     googleClientId: 'gid',
     googleClientSecret: 'gsecret',
     signingKey: 'k'.repeat(40),
@@ -105,6 +105,53 @@ export function fakeGoogle({ verified = true } = {}) {
     async exchange(code) {
       const [email, nonce] = String(code).split('|');
       return { email, emailVerified: verified, nonce };
+    },
+  };
+}
+
+const SHEET_HEAD = ['platform', 'objective', 'budget_group', 'region', 'category_level_1', 'month', 'optimization', 'track', 'pillar', 'group', 'initial_budget', 'adjusted_budget', 'additional_budget'];
+const sheetLine = (o = {}) => {
+  const r = { platform: 'TikTok', objective: 'Video', budget_group: 'KIDS', region: 'NAT', category_level_1: 'Nutrition', month: '2026-12', optimization: '6sView', track: 'Category', pillar: 'SuaBot', group: 'SuaBot', ...o };
+  return SHEET_HEAD.map((h) => r[h] ?? '');
+};
+
+/** Sheet ngân sách giả trong bộ nhớ. writes ghi mọi lần ghi. */
+export function fakeSheets() {
+  const hero = { track: 'HeroSKU', pillar: 'Hoppi', group: 'Hoppi' };
+  const diaper = { category_level_1: 'Diaper', pillar: 'BimTa', group: 'BimTa' };
+  const promo = { track: 'Promotion', pillar: 'Sale', group: 'Sale' };
+  const tabs = {
+    m122026: [
+      SHEET_HEAD,
+      sheetLine({ initial_budget: 10_000_000 }),
+      sheetLine({ ...hero, initial_budget: 8_000_000 }),
+      sheetLine({ platform: 'Facebook', initial_budget: 99_000_000 }),
+      sheetLine({ budget_group: 'STORE', initial_budget: 1_000_000 }),
+      sheetLine(diaper),
+      sheetLine(promo),
+    ],
+    m112026: [SHEET_HEAD, sheetLine({ ...diaper, month: '2026-11', initial_budget: 30_000_000 }), sheetLine({ ...promo, month: '2026-11', initial_budget: 10_000_000 })],
+    budget_cap: [
+      ['month', 'budget_group', 'platform', 'cap_type', 'cap_budget'],
+      ['2026-12', 'KIDS', 'TikTok', 'initial', 40_000_000],
+      ['2026-12', 'KIDS', 'Facebook', 'initial', 500_000_000],
+      ['2026-12', 'KIDS', 'TikTok', 'additional', 2_000_000],
+      ['2026-12', 'KIDS', 'TikTok', 'additional', 1_000_000],
+    ],
+    category_level_2: [
+      ['category_level_1', 'category_level_2_code', 'category_level_2_name', 'pillar', 'ad_code_actual', 'ad_code', 'category_level_3_name', 'category_level_3_name_en'],
+      ['Nutrition', 'N1', 'Sữa bột', 'SuaBot', 'SB', 'SB1', 'Sữa bột', 'Milk powder'],
+      ['Diaper', 'D1', 'Tã', 'BimTa', 'TA', 'TA1', 'Tã dán', 'Diaper'],
+    ],
+  };
+  const writes = [];
+  return {
+    tabs,
+    writes,
+    read: async (tab) => (tabs[tab] ? structuredClone(tabs[tab]) : null),
+    write: async (updates) => {
+      writes.push(updates);
+      for (const u of updates) tabs[u.tab][Number(u.a1.slice(1)) - 1][u.a1.charCodeAt(0) - 65] = u.value; // tab giả chỉ có cột một chữ
     },
   };
 }

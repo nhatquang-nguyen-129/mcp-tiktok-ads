@@ -2,7 +2,7 @@
 
 Làm sau [tài liệu 01](01-cai-dat.md). Mỗi tài khoản là một bộ `COMPANY` / `PROJECT` / `DEPARTMENT` / `ACCOUNT` và một service Cloud Run riêng, deploy từ cùng một image.
 
-Tài liệu dùng chung project `mcp-ads-external-agent-prod` với bản Facebook, service account và secret tách riêng. **Người dùng cần xác nhận lựa chọn này trước khi tạo tài nguyên.**
+Tài liệu dùng chung project `mcp-ads-external-agent-prod` với bản Facebook, service account và secret tách riêng. Người dùng chốt 2026-12-28.
 
 ## Tên tài nguyên của KidsPlaza
 
@@ -13,6 +13,7 @@ Tài liệu dùng chung project `mcp-ads-external-agent-prod` với bản Facebo
 | Secret | `kids_secret_marketing_{trường}_main` | ✅ |
 | Service account | `sa-runtime-mcp-tiktok-ads` | Không |
 | Google OAuth client | `kids-oauth2-mcp-tiktok-ads-marketing-main` | Không |
+| Cloud Build trigger | `kids-trigger-mcp-tiktok-ads-marketing-main` (nhánh `main`), chạy bằng `sa-deploy-build-artifact-reg` dùng chung với bản Facebook | Không |
 
 ### Cấu hình gcloud riêng, không ảnh hưởng project khác trên máy
 
@@ -97,7 +98,7 @@ Console → **APIs & Services**:
 | `${S}_tiktok_account_id_${ACCOUNT}` | Advertiser ID, chỉ chữ số | ✓ |
 | `${S}_tiktok_oauth_client_${ACCOUNT}` | Client secret ở bước 3 | ✓ |
 | `${S}_tiktok_key_signing_${ACCOUNT}` | Khoá ký ngẫu nhiên ≥ 32 ký tự | ✓ |
-| `${S}_budget_account_id_${ACCOUNT}` | ID sheet ngân sách, dùng chung với bản Facebook | Không: thiếu thì `read_budget` tắt |
+| `${S}_budget_account_id_${ACCOUNT}` | ID sheet ngân sách, dùng chung với bản Facebook | Không: thiếu thì các tool ngân sách và `read_taxonomy` tắt |
 
 Giá trị nhập qua Console → Secret Manager. Khoá ký sinh và chuyển thẳng, không hiện ra màn hình:
 
@@ -108,9 +109,11 @@ for f in tiktok_token_access tiktok_account_id tiktok_oauth_client tiktok_key_si
 done
 ```
 
-Share sheet ngân sách cho `$SA` với quyền **Viewer**.
+Share sheet ngân sách cho `$SA` với quyền **Viewer**. Khi mở ghi (`allow_write: true`) mà muốn dùng `plan_budget_*` thì đổi thành **Editor**; lúc chỉ đọc server không xin quyền ghi sheet.
 
 ## 5. Build và deploy
+
+Trigger chạy khi `main` nhận code qua PR từ `branch_1x`: test → build → push image, không deploy. Lệnh `gcloud builds submit` dưới đây chỉ cần khi build tay.
 
 ```bash
 gcloud builds submit --config=cloudbuild.yaml      # test → build → push image, không deploy

@@ -57,7 +57,7 @@ describe('buildConfig với rule thật', () => {
     assert.deepEqual([a.allowWrite, a.allowActivate, [...a.tracks]], [false, false, []]);
     assert.throws(() => parseAccount({ environment: 'prod', label: 'x', allow_write: 'true' }), /allow_write/);
     assert.throws(() => parseAccount({ environment: 'khac', label: 'x' }), /environment/);
-    assert.throws(() => parseNaming({ campaign: ['a', 'b'], months: Array(12).fill('x') }), /track/);
+    assert.throws(() => parseNaming({ campaign: ['objective', 'b'], months: Array(12).fill('x') }), /track/);
   });
   test('get_rules không đọc được file ngoài thư mục rule', () => {
     const { rules } = buildConfig(SECRET, ENV);

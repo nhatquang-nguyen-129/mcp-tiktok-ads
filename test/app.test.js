@@ -118,7 +118,7 @@ describe('Luồng plan → duyệt → apply qua HTTP', () => {
     const t = await connectorToken();
     assert.equal(verifyToken(t.access_token, cfg.signingKey).sub, OWNER);
     const tools = (await mcp(t.access_token, 'tools/list')).tools.map((x) => x.name);
-    for (const n of ['get_rules', 'report', 'read_post', 'read_budget', 'plan_set_status', 'apply_plan', 'get_plan']) assert.ok(tools.includes(n), n);
+    for (const n of ['get_rules', 'report', 'read_post', 'read_budget', 'plan_set_status', 'plan_budget_transfer', 'plan_combine', 'apply_plan', 'get_plan']) assert.ok(tools.includes(n), n);
     assert.ok(!tools.some((n) => /approve|halt|panic|secret/i.test(n)), tools.join(','));
 
     const planned = await callTool(t.access_token, 'plan_set_status', { level: 'campaign', status: 'DISABLE', ids: ['101'] });
@@ -182,7 +182,7 @@ describe('Chế độ chỉ đọc', () => {
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([s.connect(a), c.connect(b)]);
     const { tools } = await c.listTools();
-    assert.deepEqual(tools.map((x) => x.name).sort(), ['check', 'get_rules', 'get_status', 'list_campaigns', 'list_identities', 'read_budget', 'read_post', 'report']);
+    assert.deepEqual(tools.map((x) => x.name).sort(), ['check', 'get_rules', 'get_status', 'list_campaigns', 'list_identities', 'read_budget', 'read_post', 'read_taxonomy', 'report', 'report_budget', 'suggest_budget_allocation', 'suggest_budget_transfers']);
     assert.ok(tools.every((x) => x.annotations.readOnlyHint));
     assert.match(c.getInstructions(), /CHỈ ĐỌC/);
     assert.match((await c.callTool({ name: 'get_status', arguments: {} })).content[0].text, /CHỈ ĐỌC/);
