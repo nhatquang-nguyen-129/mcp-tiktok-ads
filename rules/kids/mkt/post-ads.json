@@ -1,0 +1,80 @@
+{
+  "_note": "Thông số set camp từ bài có sẵn, máy đọc. Giải thích ở post-ads.md. Giá trị gửi TikTok lấy theo tài liệu API, chưa thử thật.",
+  "adgroup_name": {
+    "_note": "P4: location|gender|age|audience|format|strategy|angle|content|type. Số là vị trí thành phần.",
+    "segments": 9,
+    "location": 0,
+    "gender": 1,
+    "age": 2,
+    "format": 4
+  },
+  "objectives": {
+    "_note": "P1, P13, P14. Chưa có Reach vì người dùng chưa chốt thông số: tool từ chối tạo camp Reach. Tài liệu ghi frequency chỉ dùng cho mục tiêu REACH, nhưng camp Video thật của team có đặt: kiểm lại ở lần tạo đầu tiên.",
+    "Video": {
+      "objective_type": "VIDEO_VIEWS",
+      "optimizations": {
+        "6sView": { "optimization_goal": "ENGAGED_VIEW", "billing_event": "CPV", "frequency": 5, "frequency_schedule": 7 }
+      }
+    }
+  },
+  "adgroup_params": {
+    "_note": "P15 Maximum results, P19 chỉ TikTok. Giống nhau cho mọi ad group.",
+    "placement_type": "PLACEMENT_TYPE_NORMAL",
+    "placements": ["PLACEMENT_TIKTOK"],
+    "bid_type": "BID_TYPE_NO_BID",
+    "pacing": "PACING_MODE_SMOOTH"
+  },
+  "_manual_after_create": "P20: chưa tìm thấy field API của Allow music sharing nên server không đặt được, chỉ nhắc.",
+  "manual_after_create": ["Allow music sharing: tắt"],
+  "formats": { "_note": "Loại bài TikTok trả → mã format trong tên ad group.", "VIDEO": "Video" },
+  "ages": {
+    "_note": "P16. Mã tuổi trong tên ad group → mốc tuổi của TikTok.",
+    "1844": ["AGE_18_24", "AGE_25_34", "AGE_35_44"],
+    "1834": ["AGE_18_24", "AGE_25_34"]
+  },
+  "genders": { "All": "GENDER_UNLIMITED", "Female": "GENDER_FEMALE" },
+  "audience": {
+    "_note": "P16. Mặc định, và ngoại lệ theo pillar trong tên campaign.",
+    "default": { "age": "1844", "gender": "All" },
+    "by_pillar": { "MeBau": { "age": "1834", "gender": "Female" } }
+  },
+  "provinces": {
+    "_note": "P17: chỉ tỉnh có cửa hàng. id = location_id của TikTok, tra bằng search_locations và người dùng xác nhận; null = chưa có, plan_post_ads từ chối.",
+    "NOR": [
+      { "name": "Hà Nội", "code": "HNI", "id": null },
+      { "name": "Hải Phòng", "code": "HPG", "id": null },
+      { "name": "Bắc Ninh", "code": "BNH", "id": null },
+      { "name": "Quảng Ninh", "code": "QNH", "id": null },
+      { "name": "Vĩnh Phúc", "code": "VPC", "id": null },
+      { "name": "Hải Dương", "code": "HDG", "id": null },
+      { "name": "Hưng Yên", "code": "HYN", "id": null },
+      { "name": "Nam Định", "code": "NDH", "id": null },
+      { "name": "Thái Nguyên", "code": "TNN", "id": null }
+    ],
+    "SOU": [
+      { "name": "TP.HCM", "code": "HCM", "id": null },
+      { "name": "Đồng Nai", "code": "DNI", "id": null },
+      { "name": "Bình Dương", "code": "BDG", "id": null }
+    ]
+  },
+  "locations": { "_note": "Mã vùng trong tên → nhóm tỉnh.", "NAT": ["NOR", "SOU"], "NOR": ["NOR"], "SOU": ["SOU"] },
+  "late_start_hour": 20,
+  "total_limit": {
+    "_note": "P12. min và over_spent_pct (mức mới phải bằng ít nhất từng này % số đã chi) là suy ra, chưa kiểm chứng với TikTok.",
+    "min": 500000,
+    "over_spent_pct": 105
+  },
+  "budget_suggestion": {
+    "_note": "P21, P22, P23, P26, P27. Guard chặn cứng ngân sách ngày ngoài khoảng base đến max.",
+    "base": 200000,
+    "max": 400000,
+    "round": 50000,
+    "catch_up_days": 7,
+    "near_gap": 50000,
+    "max_step_down": 100000,
+    "min_change_hours": 24,
+    "short_target": 1000000,
+    "short_max_total": 1500000,
+    "under_delivery": { "days": 3, "pct": 70 }
+  }
+}

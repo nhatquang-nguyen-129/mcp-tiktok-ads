@@ -9,22 +9,27 @@ import { parseAccount, parseNaming } from '../src/rules-config.js';
 import { getRules } from '../src/core/readers.js';
 import { DEPLOYMENT, ACCOUNT_ID } from './helpers.js';
 
-const DEP = { COMPANY: 'kids', PROJECT: 'mcp-test-project', DEPARTMENT: 'marketing', ACCOUNT: 'main' };
+const DEP = { COMPANY: 'kids', PROJECT: 'mcp-test-project', DEPARTMENT: 'mkt', ACCOUNT: 'general' };
 const ENV = { ...DEP, PUBLIC_URL: 'https://x.run.app/', ALLOWED_EMAILS: 'A@example.com' };
 const SECRET = { TIKTOK_ACCESS_TOKEN: 't'.repeat(20), TIKTOK_ADVERTISER_ID: ACCOUNT_ID, OAUTH_SIGNING_KEY: 's'.repeat(40) };
 
 describe('Triển khai', () => {
   test('tên tài nguyên theo quy ước ETL', () => {
-    assert.equal(secretName(DEPLOYMENT, 'TIKTOK_ACCESS_TOKEN'), 'kids_secret_marketing_tiktok_token_access_main');
-    assert.equal(secretName(DEPLOYMENT, 'TIKTOK_ADVERTISER_ID'), 'kids_secret_marketing_tiktok_account_id_main');
+    assert.equal(secretName(DEPLOYMENT, 'TIKTOK_ACCESS_TOKEN'), 'kids_secret_mkt_tiktok_token_access_general');
+    assert.equal(secretName(DEPLOYMENT, 'TIKTOK_ADVERTISER_ID'), 'kids_secret_mkt_tiktok_account_id_general');
+    assert.equal(secretName(DEPLOYMENT, 'BUDGET_SHEET_ID'), 'kids_secret_mkt_budget_account_id_general', 'dùng chung với mcp-facebook-ads');
     for (const k of Object.keys(SECRETS)) assert.equal(secretName(DEPLOYMENT, k).split('_').length, 7, k);
     for (const k of Object.keys(SECRETS)) if (k !== 'BUDGET_SHEET_ID') assert.match(secretName(DEPLOYMENT, k), /_tiktok_/, `${k} không được trùng tên với secret của mcp-facebook-ads`);
-    assert.equal(serviceName(DEPLOYMENT), 'kids-service-mcp-tiktok-ads-marketing-main');
-    assert.equal(firestoreDatabase(DEPLOYMENT), 'kids-firestore-mcp-tiktok-ads-marketing-main');
+    assert.equal(serviceName(DEPLOYMENT), 'kids-service-mcp-tiktok-ads-mkt-general');
+    assert.equal(firestoreDatabase(DEPLOYMENT), 'kids-firestore-mcp-tiktok-ads-mkt-general');
   });
   test('thiếu hoặc sai biến, tên service không khớp => dừng', () => {
     for (const k of Object.keys(DEP)) assert.throws(() => readDeployment({ ...DEP, [k]: '../x' }), new RegExp(k));
-    assert.throws(() => checkEnvironment({ ...DEP, K_SERVICE: 'kids-service-mcp-facebook-ads-marketing-main' }), /không khớp/);
+    assert.throws(() => checkEnvironment({ ...DEP, K_SERVICE: 'kids-service-mcp-facebook-ads-mkt-general' }), /không khớp/);
+  });
+  test('ACCOUNT chung chung (main, prod…) => dừng, service tên cũ không chạy được bản này', () => {
+    for (const a of ['main', 'default', 'prod', 'production', 'primary']) assert.throws(() => readDeployment({ ...DEP, ACCOUNT: a }), /tên chung chung/, a);
+    assert.throws(() => checkEnvironment({ ...DEP, K_SERVICE: 'kids-service-mcp-tiktok-ads-marketing-main' }), /không khớp/);
   });
   test('loadSecrets: thiếu sheet thì tắt tính năng, thiếu token thì dừng', async () => {
     const denied = Object.assign(new Error('x'), { code: 7 });
@@ -36,7 +41,7 @@ describe('Triển khai', () => {
 });
 
 describe('buildConfig với rule thật', () => {
-  test('main đang chỉ đọc, chưa mở track nào', () => {
+  test('general đang chỉ đọc, chưa mở track nào', () => {
     const c = buildConfig(SECRET, ENV);
     assert.deepEqual([c.allowWrite, c.allowActivate, [...c.tracks], c.environment, c.apiVersion, c.publicUrl], [false, false, [], 'prod', 'v1.3', 'https://x.run.app']);
     assert.deepEqual(c.allowedEmails, ['a@example.com']);
@@ -75,7 +80,7 @@ describe('Nguyên tắc của repo', () => {
   const code = (f) => readFileSync(f, 'utf8').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '');
   test('src không gắn cứng business; chỉ config.js đọc gốc rules/', () => {
     for (const f of files) {
-      assert.ok(!/['"`](kids|kidsplaza|marketing)['"`]/i.test(code(f)), f);
+      assert.ok(!/['"`](kids|kidsplaza|marketing|mkt)['"`]/i.test(code(f)), f);
       if (/PATHS\.rules/.test(code(f))) assert.equal(relative(src, f), 'config.js');
     }
     assert.equal(PATHS.rules, join(ROOT, 'rules'));

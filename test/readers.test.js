@@ -14,12 +14,12 @@ describe('report', () => {
     const t = fakeTikTok(testConfig());
     t.db.reports.AUCTION_CAMPAIGN = [
       row({ campaign_id: '101' }, { campaign_name: 'Views', objective_type: 'VIDEO_VIEWS', spend: '300000', impressions: '1000', result: '0', reach: '-' }),
-      row({ campaign_id: '103' }, { campaign_name: 'Reach', objective_type: 'REACH', spend: '100000', impressions: '4000', result: '0' }),
+      row({ campaign_id: '103' }, { campaign_name: 'Reach', objective_type: 'REACH', spend: '100000', impressions: '4000', reach: '2000', result: '0' }),
     ];
     t.db.reports.AUCTION_ADGROUP = [row({ adgroup_id: '1' }, { campaign_id: '101', result: '20' }), row({ adgroup_id: '2' }, { campaign_id: '101', result: '10' }), row({ adgroup_id: '3' }, { campaign_id: '103', result: '999' })];
     const out = await report(t.client, { since: '2026-12-01', until: '2026-12-07' });
-    assert.match(out, /Views .*300\.000 ₫.*\| 30 \| 10\.000 ₫ \|/);
-    assert.match(out, /Reach .*\| 4\.000 \| 25,00 ₫ \|/);
+    assert.match(out, /Views .*300\.000 ₫.*\| 30 \| 10\.000 ₫ \| — \|/);
+    assert.match(out, /Reach .*\| 4\.000 \| 25,00 ₫ \| 50\.000 ₫ \|/);
     assert.match(out, /Tổng chi tiêu 400\.000 ₫/);
     assert.doesNotMatch(out, /999|NaN/);
   });

@@ -2,9 +2,11 @@
 // Cấu trúc bản ghi: docs/02-kien-truc.md mục 3.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { assertWriteAllowed, STATUSES, statusEndpoint } from '../guard/index.js';
+import { assertWriteAllowed, STATUSES, statusEndpoint, isCreate, parseVnd, formatVnd, GuardError } from '../guard/index.js';
 import { guardConfig } from '../config.js';
 import { resolveRuleRefs } from '../agent-config.js';
+import { parseUtc } from '../format.js';
+import { hoursSince } from './dailybudget.js';
 
 export const SCHEMA_VERSION = 1;
 export const STATUS = Object.freeze({
@@ -18,7 +20,8 @@ export const STATUS = Object.freeze({
 });
 export const FINAL_STATUSES = Object.freeze([STATUS.DONE, STATUS.STOPPED, STATUS.REJECTED, STATUS.EXPIRED]);
 
-export const TYPE_LABEL = Object.freeze({ campaign: 'Campaign', adgroup: 'Ad group', ad: 'Ad' });
+export const TYPE_LABEL = Object.freeze({ campaign: 'Campaign', adgroup: 'Ad group', ad: 'Ad', post: 'Ad code' });
+export const objLabel = (t) => `${TYPE_LABEL[t.type]} "${t.name}" (${t.id})`;
 
 // ---------- băm chuẩn hoá ----------
 function canonical(v) {
@@ -50,6 +53,24 @@ export function planHash(record) {
 export const sheetOpsOf = (plan) => (plan?.ops ?? []).filter((o) => o.method === 'SHEET');
 export const adsOpsOf = (plan) => (plan?.ops ?? []).filter((o) => o.method !== 'SHEET');
 
+/** Mọi $ref:<khoá> trong một giá trị. */
+function refsIn(v) {
+  if (typeof v === 'string') return v.startsWith('$ref:') ? [v.slice(5)] : [];
+  return v && typeof v === 'object' ? Object.values(v).flatMap(refsIn) : [];
+}
+
+/** Thay $ref:<khoá> bằng ID thật đã có. Thiếu => lỗi; lenient (chỉ dùng cho target) thì giữ nguyên, guard so target với payload nên vẫn an toàn. */
+export function resolveRefs(v, ids, { lenient = false } = {}) {
+  if (typeof v === 'string' && v.startsWith('$ref:')) {
+    const id = ids.get(v.slice(5));
+    if (!id && lenient) return v;
+    if (!id) throw new Error('Thiếu ID của đối tượng phải tạo trước đó.');
+    return id;
+  }
+  if (Array.isArray(v)) return v.map((x) => resolveRefs(x, ids, { lenient }));
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveRefs(x, ids, { lenient })])) : v;
+}
+
 /**
  * Kiểm tra cấu trúc: các op SHEET (ghi sheet ngân sách, cùng một tab) đứng đầu, sau đó các op POST gửi TikTok.
  * Dùng cho cả lúc lập plan và lúc apply.
@@ -59,6 +80,7 @@ export function validatePlanStructure(plan, cfg) {
   if (String(plan.account_id) !== cfg.accountId) throw new Error('Plan dành cho tài khoản quảng cáo khác cấu hình hiện tại.');
   const firstAds = plan.ops.findIndex((o) => o.method !== 'SHEET');
   const sheetEnd = firstAds === -1 ? plan.ops.length : firstAds;
+  const refs = new Set(); // $ref chỉ được trỏ tới thao tác đứng trước
   plan.ops.forEach((op, i) => {
     if (i < sheetEnd) {
       const p = op.params;
@@ -66,7 +88,10 @@ export function validatePlanStructure(plan, cfg) {
       if (p.tab !== plan.ops[0].params.tab) throw new Error('Các ô sheet của một plan phải cùng một tab.');
       return;
     }
-    if (op.method !== 'POST' || typeof op.path !== 'string' || !op.params || !op.target?.id || !op.target?.type) throw new Error(`Op #${i + 1} sai định dạng.`);
+    if (op.method !== 'POST' || typeof op.path !== 'string' || !op.params || !op.target?.type) throw new Error(`Op #${i + 1} sai định dạng.`);
+    if (isCreate(op.path) ? !op.ref || refs.has(op.ref) : !op.target.id) throw new Error(`Op #${i + 1} sai định dạng.`);
+    for (const r of refsIn(op.params)) if (!refs.has(r)) throw new Error(`Op #${i + 1} trỏ tới đối tượng chưa được tạo trước đó.`);
+    if (op.ref) refs.add(op.ref);
   });
 }
 
@@ -114,6 +139,64 @@ export async function buildSetStatusPlan(client, cfg, level, status, ids) {
     };
     plan.ops.push(op);
   }
+  return finalizePlan(plan, cfg);
+}
+
+// ---------- ngân sách ngày của ad group ----------
+/**
+ * items = [{ adgroup_id, amount_vnd, allow_within_min_hours? }], tất cả trong một plan. Ad group nào bị từ chối thì báo hết một lượt.
+ * Không đổi khi chưa qua min_change_hours kể từ lúc tạo hoặc lần đổi trước của agent, trừ khi người dùng yêu cầu rõ.
+ */
+export async function buildSetBudgetPlan(client, cfg, items, { store = null, now = Date.now() } = {}) {
+  const s = cfg.postAds?.budgetSuggestion;
+  if (!s) throw new Error('Chưa có budget_suggestion trong post-ads.json: không đổi ngân sách ngày được.');
+  if (!Array.isArray(items) || !items.length) throw new Error('Thiếu danh sách ad group.');
+  const ids = items.map((x) => String(x.adgroup_id));
+  if (new Set(ids).size !== ids.length) throw new Error('Một ad group xuất hiện hai lần.');
+  const plan = newPlan(cfg, 'set-budget', '');
+  const problems = [];
+  let delta = 0;
+  for (const it of items) {
+    try {
+      const amount = parseVnd(it.amount_vnd);
+      const t = await client.fetchTarget('adgroup', it.adgroup_id);
+      const op = { method: 'POST', path: '/adgroup/budget/update/', params: { budget: [{ adgroup_id: t.id, budget: amount }] }, target: t };
+      assertWriteAllowed(op, { config: guardConfig(cfg), target: t });
+      if (t.budget === amount) throw new Error(`đã ở mức ${formatVnd(amount)}.`);
+      const created = parseUtc(t.create_time);
+      const recent = [
+        ['lúc tạo', created === null ? null : (now - created) / 3_600_000],
+        ['lần đổi trước của agent', hoursSince(await store?.lastBudgetChange?.(t.id), now)],
+      ].filter(([, h]) => h !== null && h < s.minChangeHours);
+      if (recent.length) {
+        const why = recent.map(([what, h]) => `${Math.max(0, Math.floor(h))} giờ kể từ ${what}`).join(', ');
+        if (!it.allow_within_min_hours) throw new GuardError('BUDGET_TOO_SOON', `mới ${why}, cần ít nhất ${s.minChangeHours} giờ{rule:budget_change}. Chỉ khi người dùng yêu cầu rõ đổi sớm đúng ad group này mới gọi lại với allow_within_min_hours = true.`);
+        plan.warnings.push(`${objLabel(t)}: đổi ngân sách khi chưa qua ${s.minChangeHours} giờ (${why}), theo yêu cầu rõ của người dùng.`);
+      }
+      delta += amount - t.budget;
+      op.summary = { action: 'Đổi ngân sách ngày', object: objLabel(t), field: 'budget', old: formatVnd(t.budget), new: formatVnd(amount), note: amount > t.budget ? 'tăng' : 'hạ' };
+      plan.ops.push(op);
+    } catch (e) {
+      problems.push(`${it.adgroup_id}: ${e.code ? `[${e.code}] ` : ''}${e.message}`);
+    }
+  }
+  if (problems.length) throw new GuardError('PLAN_REJECTED', `Không lập được plan, sửa hoặc bỏ các ad group sau rồi gọi lại:\n  ${problems.join('\n  ')}`);
+  plan.description = `Đổi ngân sách ngày ${plan.ops.length} ad group (tổng ${delta >= 0 ? '+' : ''}${formatVnd(delta)}/ngày)`;
+  return finalizePlan(plan, cfg);
+}
+
+// ---------- đổi tên campaign ----------
+export async function buildRenameCampaignPlan(client, cfg, id, newName) {
+  const t = await client.fetchTarget('campaign', id);
+  const op = { method: 'POST', path: '/campaign/update/', params: { campaign_id: t.id, campaign_name: newName }, target: t };
+  assertWriteAllowed(op, { config: guardConfig(cfg), target: t });
+  if (t.name === newName) throw new Error('Tên mới trùng tên hiện tại.');
+  const twin = (await client.listCampaigns()).filter((c) => c.campaign_name === newName && String(c.campaign_id) !== t.id);
+  op.summary = { action: 'Đổi tên', object: objLabel(t), field: 'campaign_name', old: t.name, new: newName, note: '' };
+  const plan = newPlan(cfg, 'rename-campaign', `Đổi tên ${objLabel(t)}`);
+  plan.ops.push(op);
+  if (twin.length) plan.warnings.push(`Đã có ${twin.length} campaign khác mang tên này: ${twin.map((c) => c.campaign_id).join(', ')}.`);
+  plan.warnings.push('Đổi tên có thể chuyển campaign sang dòng ngân sách khác trong sheet.');
   return finalizePlan(plan, cfg);
 }
 

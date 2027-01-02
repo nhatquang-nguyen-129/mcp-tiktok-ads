@@ -8,9 +8,18 @@
 //   countApplyStartsSince(iso)      số plan đã bắt đầu apply từ thời điểm iso
 //   appendAction(entry)             ghi audit log, chỉ thêm
 //   listActions(planId)             đọc audit log của một plan
+//   lastBudgetChange(adgroupId)     => ISO | null, lần gần nhất agent tạo hoặc đổi ngân sách ad group
 //   getHalt() / setHalt(state)      kill switch: { on, by, at, reason }
 //   putKv(kind, id, value, ttlSec)  dữ liệu OAuth (client, code, refresh token, phiên đăng nhập đang chờ)
 //   getKv(kind, id) / takeKv(kind, id) (đọc rồi xoá, nguyên tử) / deleteKv(kind, id)
+
+/** Lần gần nhất agent tạo ad group hoặc đổi ngân sách ngày của nó, từ audit log. */
+export const lastBudgetTime = (rows) =>
+  rows
+    .filter((a) => a.event === 'op' && a.result?.ok === true && ['/adgroup/budget/update/', '/adgroup/create/'].includes(a.endpoint))
+    .map((a) => String(a.time))
+    .sort()
+    .pop() ?? null;
 
 export function createMemoryStore({ now = () => Date.now() } = {}) {
   const plans = new Map();
@@ -62,6 +71,9 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
     },
     async listActions(planId) {
       return clone(actions.filter((a) => a.plan_id === planId));
+    },
+    async lastBudgetChange(adgroupId) {
+      return lastBudgetTime(actions.filter((a) => a.object_id === String(adgroupId)));
     },
     async getHalt() {
       return clone(halt);

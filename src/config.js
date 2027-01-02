@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { registerSecret } from './redact.js';
 import { loadAccount, loadNaming } from './rules-config.js';
 import { loadAgent } from './agent-config.js';
+import { loadPostAds } from './postads-config.js';
 import { loadBudgetSheet } from './budget.js';
 import { readDeployment, checkServiceName, rulePaths, secretName, SECRETS, deploymentLabel } from './deployment.js';
 
@@ -66,7 +67,7 @@ export async function loadSecrets({ env = process.env, fetchSecret } = {}) {
 
 /**
  * Kiểm tra ngữ cảnh trước khi đọc secret: đủ bốn biến, tên service Cloud Run khớp bộ biến. Trả ngữ cảnh.
- * Tách tài khoản (main / test) bằng chính bộ biến: secret, Firestore database và thư mục rule đều mang tên ACCOUNT,
+ * Tách tài khoản (general / test…) bằng chính bộ biến: secret, Firestore database và thư mục rule đều mang tên ACCOUNT,
  * nên service của tài khoản này không đọc nhầm tài nguyên của tài khoản khác.
  */
 export function checkEnvironment(env = process.env) {
@@ -178,12 +179,15 @@ export function buildConfig(secrets, env = process.env, { account } = {}) {
     accountLabel: acct.label,
     allowWrite: acct.allowWrite, // false => chỉ đọc: không đăng ký tool plan_*, guard chặn mọi lệnh ghi
     allowActivate: acct.allowActivate,
+    allowCreate: acct.allowCreate,
+    createStatus: acct.createStatus,
     tracks: acct.tracks,
     naming,
     rules,
     logo: loadLogo(rules.dir),
     budgetSheet: loadBudgetSheet(rules.dir, naming), // thiếu budget-sheet.json => không đọc file ngân sách
     agent: loadAgent(rules.dir),
+    postAds: loadPostAds(rules.dir, naming), // thiếu post-ads.json => không tạo, không đổi ngân sách ngày
     budgetSheetId: (secrets.BUDGET_SHEET_ID || '').trim(), // KHÔNG log
     apiVersion,
     publicUrl,
@@ -200,5 +204,14 @@ export function buildConfig(secrets, env = process.env, { account } = {}) {
 
 /** Phần cấu hình dùng cho guard (không chứa bí mật). */
 export function guardConfig(cfg) {
-  return { accountId: cfg.accountId, allowWrite: cfg.allowWrite === true, allowActivate: cfg.allowActivate === true, tracks: cfg.tracks, nameShape: cfg.naming };
+  return {
+    accountId: cfg.accountId,
+    allowWrite: cfg.allowWrite === true,
+    allowActivate: cfg.allowActivate === true,
+    allowCreate: cfg.allowCreate === true,
+    createStatus: cfg.createStatus === 'ENABLE' ? 'ENABLE' : 'DISABLE',
+    tracks: cfg.tracks,
+    nameShape: cfg.naming,
+    postAds: cfg.postAds ?? null,
+  };
 }

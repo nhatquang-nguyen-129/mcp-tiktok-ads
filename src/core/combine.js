@@ -43,18 +43,30 @@ export function mergePlans(cfg, plans) {
   // ---- thao tác TikTok ----
   const ads = new Map();
   for (const op of plans.flatMap(adsOpsOf)) {
-    const k = `${op.path} ${op.target.id}`;
+    const k = op.ref ? `ref ${op.ref}` : `${op.path} ${op.target.id}`; // đối tượng mới: mỗi ref một thao tác
     const prev = ads.get(k);
     if (!prev) ads.set(k, op);
     else if (!same(prev.params, op.params)) problems.push(`${op.summary?.object ?? k}: hai plan đổi khác nhau (${prev.summary?.new} và ${op.summary?.new}).`);
   }
+  const limitRows = (p) => (adsOpsOf(p).some((o) => (o.path === '/campaign/create/' || o.path === '/campaign/update/') && o.params.budget !== undefined) ? (p.budgets ?? []).filter((b) => b.found) : []);
+  for (const p of plans) {
+    // Total limit tính theo ngân sách tổng lúc lập plan: plan khác đổi dòng đó thì số đã cũ.
+    const own = new Set(sheetOpsOf(p).map((o) => o.params.a1));
+    for (const b of limitRows(p)) {
+      if (plans.some((q) => q !== p && sheetOpsOf(q).some((o) => o.params.tab === b.tab && o.params.row === b.row && !own.has(o.params.a1)))) problems.push(`Dòng ngân sách ${b.row} đổi trong một plan nhưng Total limit tính ở plan khác: lập lại thành một plan (plan_post_ads có budget_change).`);
+    }
+  }
+  const names = [...ads.values()].filter((o) => o.path === '/campaign/create/').map((o) => o.params.campaign_name);
+  for (const n of uniq(names.filter((x, i) => names.indexOf(x) !== i))) problems.push(`Hai plan cùng tạo campaign ${n}: lập lại bằng một plan_post_ads có items.`);
   if (problems.length) throw new Error(`Không gộp được thành một link:\n  ${uniq(problems).join('\n  ')}`);
 
   const actions = uniq(plans.map((p) => p.action));
   const plan = newPlan(cfg, actions.length === 1 ? actions[0] : 'combined', `Gộp ${plans.length} plan: ${plans.map((p) => p.description).join(' · ')}`);
-  plan.ops = [...cells.values(), ...ads.values()];
+  const isCode = (o) => o.path === '/tt_video/authorize/'; // nhập ad code luôn chạy trước khi tạo
+  plan.ops = [...cells.values(), ...[...ads.values()].filter(isCode), ...[...ads.values()].filter((o) => !isCode(o))];
   if (sheet) plan.sheet = sheet;
   plan.warnings = uniq(plans.flatMap((p) => p.warnings ?? []));
+  plan.notes = uniq(plans.flatMap((p) => p.notes ?? []));
   // Ngân sách hiện trên trang duyệt tính theo sheet SAU khi ghi.
   const budgets = new Map(plans.flatMap((p) => p.budgets ?? []).map((b) => [b.campaign, b]));
   plan.budgets = [...budgets.values()].map((b) => {

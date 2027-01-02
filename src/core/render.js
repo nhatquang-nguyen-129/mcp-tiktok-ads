@@ -1,7 +1,8 @@
 // Trình bày plan: markdown cho Claude, HTML cho trang duyệt. Cả hai dựng từ CHÍNH bản ghi trong kho.
 
-import { mdTable, escapeHtml, formatTimeVN } from '../format.js';
-import { formatVnd } from '../guard/index.js';
+import { mdTable, escapeHtml, formatTimeVN, formatTimeEN, parseUtc } from '../format.js';
+import { formatVnd, isCreate } from '../guard/index.js';
+import { redact } from '../redact.js';
 import { budgetMarkdown, budgetShort, budgetState } from '../budget.js';
 import { effectiveStatus, sheetOpsOf, adsOpsOf, TYPE_LABEL } from './plans.js';
 
@@ -56,11 +57,11 @@ function countByType(ops, noun) {
 function planMarkdownShort(plan, cfg) {
   const cells = sheetOpsOf(plan).length;
   const ads = adsOpsOf(plan);
-  const parts = [cells ? `Sheet ngân sách ghi ${cells} ô (tab ${plan.sheet?.tab ?? '?'})` : '', ads.length ? `TikTok sửa ${countByType(ads, (n, l) => `${n} ${l}`)}` : ''].filter(Boolean);
-  const changes = ads.slice(0, SHORT_MAX).map((op) => `${op.summary.action} ${op.summary.object}${op.summary.note ? ` (${op.summary.note})` : ''}`);
+  const parts = [cells ? `Sheet ngân sách ghi ${cells} ô (tab ${plan.sheet?.tab ?? '?'})` : '', ...[['tạo', ads.filter((o) => isCreate(o.path))], ['sửa', ads.filter((o) => !isCreate(o.path))]].map(([v, l]) => (l.length ? `TikTok ${v} ${countByType(l, (n, x) => `${n} ${x}`)}` : ''))].filter(Boolean);
+  const changes = ads.slice(0, SHORT_MAX).map((op) => `${op.summary.action} ${op.summary.object}${op.summary.field && op.summary.field !== 'operation_status' ? `: ${op.summary.old ? `${op.summary.old} → ` : ''}${op.summary.new}` : ''}${op.summary.note ? ` (${op.summary.note})` : ''}`);
   const lines = [`**PLAN ${plan.plan_id}**: ${plan.description}`, `Chờ duyệt · ${plan.ops.length} thao tác: ${parts.join(' · ')}`, ...sheetTotalsVi(plan)];
   if (changes.length) lines.push(`Thay đổi: ${changes.join('; ')}${ads.length > SHORT_MAX ? `; và ${ads.length - SHORT_MAX} thao tác khác` : ''}`);
-  lines.push(...(plan.budgets ?? []).map(budgetShort), ...(plan.warnings ?? []).map((w) => `⚠️ ${w}`));
+  lines.push(...(plan.budgets ?? []).map(budgetShort), ...(plan.warnings ?? []).map((w) => `⚠️ ${w}`), ...(plan.notes ?? []).map((w) => `ℹ️ ${w}`));
   const effect = cells && ads.length ? 'server ghi sheet trước rồi gửi TikTok' : cells ? 'server ghi sheet luôn' : 'server gửi TikTok luôn';
   lines.push('', `Chưa ghi hay gửi gì. Người dùng bấm "Publish" trên trang duyệt thì ${effect}. Chi tiết từng thay đổi nằm trên trang đó, không chép lại.`, '', '---', linkLine(plan, cfg));
   return lines.join('\n');
@@ -87,8 +88,51 @@ export function planMarkdown(plan, cfg, now = Date.now()) {
   if (plan.budgets?.length) lines.push('', ...plan.budgets.map((b) => `- ${budgetMarkdown(b)}`));
   if (plan.warnings?.length) lines.push('', ...plan.warnings.map((w) => `⚠️ ${w}`));
   if (plan.approval) lines.push('', `Duyệt bởi ${plan.approval.by} lúc ${formatTimeVN(plan.approval.at)}.`);
-  if (plan.result) lines.push('', `Kết quả: \`${JSON.stringify(plan.result)}\``);
+  if (plan.result) lines.push('', `Kết quả: \`${redact(JSON.stringify(plan.result))}\``);
   return lines.join('\n');
+}
+
+/** Thao tác sửa: [tên việc, nhãn field, giá trị cũ, giá trị mới], lấy từ chính payload sẽ gửi. */
+function editOf(op) {
+  const { params: p, target: t } = op;
+  if (p.campaign_name !== undefined) return ['name', 'Campaign name', t.name, p.campaign_name];
+  if (Array.isArray(p.budget)) return ['daily budget', 'Daily budget', formatVnd(t.budget), formatVnd(p.budget[0].budget)];
+  if (p.budget !== undefined) return ['total limit', 'Total limit for all ad groups', formatVnd(t.budget), formatVnd(p.budget)];
+  return ['status', 'Status', statusName(t.status), statusName(p.operation_status)];
+}
+
+const time = (s) => (parseUtc(s) === null ? s : `${formatTimeEN(new Date(parseUtc(s)).toISOString())} (Vietnam time)`);
+const ENUM_TEXT = {
+  VIDEO_VIEWS: 'Video views', REACH: 'Reach', ENGAGED_VIEW: '6-second views (Focused view)', BID_TYPE_NO_BID: 'Maximum results', PLACEMENT_TIKTOK: 'TikTok',
+  GENDER_UNLIMITED: 'All', GENDER_FEMALE: 'Female', GENDER_MALE: 'Male', AUTH_CODE: 'Spark Ads by ad code', BC_AUTH_TT: 'TikTok account in Business Center', TT_USER: 'Linked TikTok account',
+};
+const nice = (v) => ENUM_TEXT[v] ?? String(v ?? '—').replace(/^AGE_(\d+)_(\d+)$/, '$1-$2');
+
+/** Thao tác tạo: các dòng [nhãn, giá trị] lấy từ chính payload sẽ gửi. */
+function createFields(op) {
+  const p = op.params;
+  if (op.path === '/campaign/create/') return [['Campaign name', p.campaign_name], ['Objective', nice(p.objective_type)], ['Total limit for all ad groups', p.budget === undefined ? 'No limit' : formatVnd(p.budget)], ['Status when created', statusName(p.operation_status)]];
+  if (op.path === '/adgroup/create/') {
+    return [
+      ['Ad group name', p.adgroup_name],
+      ['Daily budget', formatVnd(p.budget)],
+      ['Optimization goal', nice(p.optimization_goal)],
+      ...(p.frequency ? [['Frequency cap', `${p.frequency} impressions every ${p.frequency_schedule} days`]] : []),
+      ['Bid strategy', nice(p.bid_type)],
+      ['Start', time(p.schedule_start_time)],
+      ['End', p.schedule_end_time ? time(p.schedule_end_time) : 'No end date'],
+      ['Locations', `${(op.target.location_names ?? []).join(', ')} (${p.location_ids.join(', ')})`],
+      ['Age', p.age_groups.map(nice).join(', ')],
+      ['Gender', nice(p.gender)],
+      ['Placement', (p.placements ?? []).map(nice).join(', ')],
+      ['Status when created', statusName(p.operation_status)],
+    ];
+  }
+  if (op.path === '/ad/create/') {
+    const c = p.creatives[0];
+    return [['Ad name', c.ad_name], ['TikTok post', c.tiktok_item_id], ['Identity', `${nice(c.identity_type)}${c.identity_id.startsWith('$ref:') ? '' : ` (${c.identity_id})`}`], ['Status when created', statusName(c.operation_status)]];
+  }
+  return [['TikTok post', op.target.item_id], ['Ad code', 'Hidden. The server checks that it belongs to this post before creating anything.']];
 }
 
 const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
@@ -96,8 +140,11 @@ const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 /** Một dòng tiếng Anh cho phần Summary, ví dụ "Edited: 2 campaigns (status)" hoặc "Update 3 budget cells in tab m122026". */
 export function planHeadline(plan) {
   const cells = sheetOpsOf(plan).length;
-  const ads = countByType(adsOpsOf(plan), plural);
-  return [cells ? `Update ${plural(cells, 'budget cell')} in tab ${plan.sheet?.tab ?? '?'}` : '', ads ? `Edited: ${ads} (status)` : ''].filter(Boolean).join(' · ');
+  const ads = adsOpsOf(plan);
+  const made = ads.filter((o) => isCreate(o.path));
+  const edited = ads.filter((o) => !isCreate(o.path));
+  const what = [...new Set(edited.map((o) => editOf(o)[0]))].join(', ');
+  return [cells ? `Update ${plural(cells, 'budget cell')} in tab ${plan.sheet?.tab ?? '?'}` : '', made.length ? `Create: ${countByType(made, plural)}` : '', edited.length ? `Edited: ${countByType(edited, plural)} (${what})` : ''].filter(Boolean).join(' · ');
 }
 
 /** Phần tài khoản quảng cáo. ID chỉ hiện trên trang đã đăng nhập, không vào markdown cho Claude. */
@@ -110,10 +157,14 @@ const statusName = (v) => STATUS_NAME[v] ?? String(v ?? '—');
 
 function opCard(op) {
   const t = op.target;
+  const f = (label, html, cls = '') => `<div class="f"><div class="fl">${escapeHtml(label)}</div><div class="fv${cls}">${html}</div></div>`;
+  const lvl = `<span class="lvl lvl-${escapeHtml(t.type)}">${escapeHtml(TYPE_LABEL[t.type] ?? t.type)}</span>`;
+  if (isCreate(op.path)) return `<div class="op"><div class="op-h">${lvl}<span class="stt"><i></i>New</span></div>${createFields(op).map(([l, v]) => f(l, escapeHtml(v))).join('')}</div>`;
+  const [, label, from, to] = editOf(op);
   const on = t.status === 'ENABLE';
-  return `<div class="op"><div class="op-h"><span class="lvl lvl-${escapeHtml(t.type)}">${escapeHtml(TYPE_LABEL[t.type] ?? t.type)}</span><span class="stt ${on ? 'stt-on' : ''}"><i></i>${escapeHtml(statusName(t.status))}</span></div>
-<div class="f"><div class="fl">Name</div><div class="fv">${escapeHtml(t.name)}</div></div>
-<div class="f"><div class="fl">Status</div><div class="fv chg"><span class="old">${escapeHtml(statusName(t.status))}</span><span class="arrow">→</span><b>${escapeHtml(statusName(op.params.operation_status))}</b></div></div>
+  return `<div class="op"><div class="op-h">${lvl}<span class="stt ${on ? 'stt-on' : ''}"><i></i>${escapeHtml(statusName(t.status))}</span></div>
+${f('Name', escapeHtml(t.name))}
+${f(label, `<span class="old">${escapeHtml(from)}</span><span class="arrow">→</span><b>${escapeHtml(to)}</b>`, ' chg')}
 <div class="fid">ID ${escapeHtml(t.id)}</div></div>`;
 }
 

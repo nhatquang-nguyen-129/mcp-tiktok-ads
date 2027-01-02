@@ -12,4 +12,4 @@ File ngân sách dùng chung với Facebook, cùng một cấu trúc. Cấu hìn
 | B4 | **Điều chuyển trong tháng** (`adjusted_budget`). Dự kiến = đã chi + tốc độ chi 7 ngày gần nhất × số ngày còn lại. Dòng dư nhường cho dòng thiếu, giữ đệm 10%, khoản dưới 500.000 ₫ thì bỏ. Dòng bị lấy không xuống dưới số đã chi. | Tạm |
 | B5 | **Bổ sung** (`additional_budget`): cộng thêm khoản xin thêm giữa tháng. | Tạm |
 
-Khác Facebook: dự kiến chi không tính theo ngân sách ngày, vì campaign Smart+ không cộng được từ ad group. Đổi ngân sách trong sheet **chưa** tự đổi `Total limit` của campaign trên TikTok: nhắc người dùng sửa tay (`post-ads.md` P12).
+Khác Facebook: dự kiến chi không tính theo ngân sách ngày, vì campaign Smart+ không cộng được từ ad group. Đổi ngân sách trong sheet bằng `plan_budget_*` thì `Total limit` của campaign đổi theo trong cùng một link duyệt (`post-ads.md` P12), nếu tài khoản có `allow_create`. Không thì nhắc người dùng sửa tay.

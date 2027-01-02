@@ -2,7 +2,7 @@
 
 Người dùng chốt 2026-12-28, kèm ảnh một camp Video thật. Tên và ngân sách theo quy ước Facebook, trừ chỗ TikTok giới hạn. Quy trình giống Facebook, khác ở cách lấy bài.
 
-Server chưa có tool tạo camp. Hiện agent làm được bước kiểm tra (P5, P6) và soạn tên, thông số; người dùng tự set trên TikTok Ads Manager.
+Thông số máy đọc: `post-ads.json`. Tool `plan_post_ads` làm theo file này, nhưng chỉ có khi mở ghi (`allow_write`, `allow_create` và `tracks` trong `account.json`). Khi còn chỉ đọc, agent kiểm tra (P5, P6) và soạn tên, thông số; người dùng tự set trên TikTok Ads Manager. **Chưa thử tạo thật lần nào.**
 
 ## Phạm vi và cấu trúc
 
@@ -27,22 +27,22 @@ Server chưa có tool tạo camp. Hiện agent làm được bước kiểm tra 
 |---|---|
 | P8 | **Bài thường: chọn bằng ID bài**, không cần ad code. Đây là cách trong ảnh mẫu. |
 | P9 | **Spark Ads bằng ad code:** người dùng luôn gửi kèm mã, thiếu thì hỏi. |
-| P10 | _Claude đề xuất, chờ chốt:_ mã ra bài khác với link thì dừng; nhập mã nằm trong plan và chạy đầu tiên, mã sai hoặc hết hạn thì không tạo camp; mã hết hạn trước khi camp kết thúc thì cảnh báo; không hiện nguyên mã trong câu trả lời, trang duyệt hay nhật ký. |
+| P10 | _Claude đề xuất, đã viết trong code, chờ người dùng xác nhận:_ nhập mã chạy đầu tiên trong plan, mã ra bài khác với link hoặc hết hạn thì dừng, không tạo gì; mã hết hạn trước khi bài ngừng chạy thì cảnh báo; không hiện nguyên mã trong câu trả lời, trang duyệt hay nhật ký. |
 
 ## Thông số mặc định
 
 | Mã | Mục | Giá trị |
 |---|---|---|
 | P11 | Budget strategy | **Ad group budget**. Không dùng Campaign budget. |
-| P12 | Total limit for all ad groups | Loại `Lifetime`, vai trò như spending limit của Facebook: **giới hạn ngân sách được cấp**. Nhiều camp chung một dòng ngân sách thì xử lý như Facebook: camp đang bật tính theo Total limit, camp đã tắt tính theo số đã chi; camp mới (hoặc camp đang chạy tạo gần nhất) nhận phần còn lại của ngân sách tổng. |
+| P12 | Total limit for all ad groups | Loại `Lifetime`, vai trò như spending limit của Facebook: **giới hạn ngân sách được cấp**. Nhiều camp chung một dòng ngân sách thì xử lý như Facebook: camp đang bật tính theo Total limit, camp đã tắt tính theo số đã chi; camp mới (hoặc camp đang chạy tạo gần nhất) nhận phần còn lại của ngân sách tổng. TikTok chỉ cho server sửa camp đã có Total limit; camp chưa có thì cảnh báo để đặt tay. |
 | P13 | Optimization goal | Camp `Video`: **6-second views (Focused view)**, mã `6sView`. |
-| P14 | Frequency cap | 5 lần hiển thị trong 7 ngày. |
+| P14 | Frequency cap | 5 lần hiển thị trong 7 ngày. Tài liệu API ghi chỉ dùng cho mục tiêu Reach: kiểm lại ở lần tạo camp Video đầu tiên. |
 | P15 | Bid strategy | Maximum results. |
 | P16 | Tuổi, giới tính, ngôn ngữ | 18-24, 25-34, 35-44; All; All. **Camp mẹ bầu** (`MeBau`): 18-24, 25-34; Female; tên ghi `Female\|1834`. |
 | P17 | Khu vực | Chọn tỉnh có cửa hàng, không chọn cả nước. `NOR` (9): Hà Nội, Hải Phòng, Bắc Ninh, Quảng Ninh, Vĩnh Phúc, Hải Dương, Hưng Yên, Nam Định, Thái Nguyên. `SOU` (3): TP.HCM, Đồng Nai, Bình Dương. `NAT` = cả 12 tỉnh. |
 | P18 | Sở thích, Spending power, thiết bị | Không giới hạn. |
 | P19 | Placement | Chỉ TikTok. |
-| P20 | Allow music sharing | Tắt (theo ảnh mẫu). |
+| P20 | Allow music sharing | Tắt (theo ảnh mẫu). Chưa tìm thấy field API nên server không đặt được: tắt tay. |
 
 ## Ngân sách ngày và lịch chạy
 
@@ -51,13 +51,16 @@ Cách đặt giống Facebook, **khác một điểm: TikTok bắt buộc ngân 
 | Mã | Quy tắc |
 |---|---|
 | P21 | Mỗi ad group có ngân sách ngày riêng, **không dưới 200.000 ₫**. Người dùng nêu số thấp hơn thì báo mức tối thiểu, không tự nâng rồi set. |
-| P22 | Các video trong cùng camp chi gần bằng nhau trong tháng. Video đầu tháng đặt 200.000 ₫/ngày. Video set sau = 200.000 ₫ + phần kém số đã chi trung bình ÷ 7 ngày, làm tròn lên 50.000 ₫, **tối đa 400.000 ₫/ngày** như Facebook, trừ khi người dùng yêu cầu. |
-| P26 | **Bài có ngày dừng** giữ mức Facebook: tổng mỗi bài 1.000.000 đến 1.500.000 ₫, chia theo số ngày chạy, được vượt 400.000 ₫/ngày để đạt 1.000.000 ₫. Vẫn không dưới 200.000 ₫/ngày, nên bài chạy từ 8 ngày trở lên sẽ vượt 1.500.000 ₫: cảnh báo, không chặn. Chỉ còn chạy đúng ngày cuối thì dừng và hỏi. |
-| P23 | Không đổi ngân sách một ad group trong 48 giờ kể từ lúc tạo hoặc lần đổi trước, trừ khi người dùng yêu cầu rõ. |
+| P22 | Các video trong cùng camp chi gần bằng nhau trong tháng. Mức chuẩn **200.000 ₫/ngày**, video đầu tháng đặt mức này. Video set sau đặt cao hơn để bắt kịp một bài chạy mức chuẩn từ ngày 1: mức nhỏ nhất (bội số 50.000 ₫) mà vẫn kịp trong 7 ngày, **tối đa 400.000 ₫/ngày** vì TikTok tiêu tiền rất nhanh, đặt cao hơn là mất kiểm soát (người dùng chốt 2026-12-29). Server chặn cứng mức ngoài khoảng 200.000 đến 400.000 ₫; muốn cao hơn thì người dùng tự đặt trên TikTok Ads Manager. |
+| P27 | _Tạm theo Facebook (S19):_ **chỉ giữ hoặc hạ, không tăng**. Mốc là một bài chạy 200.000 ₫/ngày từ ngày 1. Bài đang đuổi giữ mức cao lâu nhất có thể rồi hạ dần về 200.000 ₫, mỗi lần không quá 100.000 ₫, không vượt mốc quá 50.000 ₫. Bài ở mức chuẩn mà chi ít hơn mốc thì chỉ ghi chú. Ba ngày liền chi dưới 70% ngân sách ngày thì cảnh báo. |
+| P26 | **Bài có ngày dừng** giữ mức Facebook: tổng mỗi bài 1.000.000 đến 1.500.000 ₫, chia theo số ngày chạy, làm tròn lên 50.000 ₫, **vẫn trong khoảng 200.000 đến 400.000 ₫/ngày**. Bài chạy 2 ngày trở xuống không đạt 1.000.000 ₫ thì chấp nhận, không nâng quá trần; bài chạy từ 8 ngày trở lên sẽ vượt 1.500.000 ₫: cảnh báo, không chặn. Chỉ còn chạy đúng ngày cuối thì dừng và hỏi. |
+| P23 | Không đổi ngân sách một ad group trong **24 giờ** kể từ lúc tạo hoặc lần đổi trước của agent, trừ khi người dùng yêu cầu rõ. _Tạm theo Facebook (trước là 48 giờ)._ |
 | P24 | Trước khi thêm video, so (đã chi + tổng ngân sách ngày đang bật × số ngày còn lại) với ngân sách tổng. Vượt thì cảnh báo và nêu ngân sách đủ cho bao nhiêu video. Ví dụ một video 200.000 ₫/ngày chạy đủ 31 ngày hết 6.200.000 ₫, đã vượt dòng 5.000.000 ₫. |
 | P25 | Set trước 20:00 thì chạy ngay, từ 20:00 thì chạy từ 00:00 hôm sau. Không đặt ngày kết thúc, trừ bài khuyến mại người dùng nêu ngày: dừng 23:59 ngày đó. |
 
 ## Cần người dùng chốt
 
-1. Camp `Reach`: mã `optimization` và các thông số khác camp `Video` (người dùng dặn hỏi sau). Chưa có thì agent chưa soạn thông số camp Reach, chỉ kiểm tra và soạn tên.
+1. Camp `Reach` tối ưu theo CPR (người dùng nêu 2026-12-29); còn thiếu mã `optimization` và các thông số khác camp `Video` (người dùng dặn hỏi sau). Chưa có thì agent chưa soạn thông số camp Reach, chỉ kiểm tra và soạn tên.
 2. Khi nào dùng Smart+.
+3. `location_id` của 12 tỉnh trong `post-ads.json`: tra bằng `search_locations`, người dùng đối chiếu. Chưa có thì `plan_post_ads` từ chối.
+4. P10, P23, P27 ở trên: giữ hay đổi.

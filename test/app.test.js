@@ -182,7 +182,7 @@ describe('Chế độ chỉ đọc', () => {
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([s.connect(a), c.connect(b)]);
     const { tools } = await c.listTools();
-    assert.deepEqual(tools.map((x) => x.name).sort(), ['check', 'get_rules', 'get_status', 'list_campaigns', 'list_identities', 'read_budget', 'read_post', 'read_taxonomy', 'report', 'report_budget', 'suggest_budget_allocation', 'suggest_budget_transfers']);
+    assert.deepEqual(tools.map((x) => x.name).sort(), ['analyze', 'check', 'get_rules', 'get_status', 'list_campaigns', 'list_identities', 'optimize_spend', 'read_budget', 'read_post', 'read_taxonomy', 'report', 'report_budget', 'review_spend', 'search_locations', 'suggest_budget_allocation', 'suggest_budget_transfers']);
     assert.ok(tools.every((x) => x.annotations.readOnlyHint));
     assert.match(c.getInstructions(), /CHỈ ĐỌC/);
     assert.match((await c.callTool({ name: 'get_status', arguments: {} })).content[0].text, /CHỈ ĐỌC/);

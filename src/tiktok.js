@@ -20,6 +20,7 @@ export const READ_PATHS = Object.freeze([
   '/report/integrated/get/',
   '/identity/get/',
   '/identity/video/info/',
+  '/tt_video/info/',
 ]);
 
 // Cấp đối tượng → endpoint đọc, khoá lọc và trường tên.
@@ -160,8 +161,21 @@ export function createClient(cfg, { fetchImpl = (...a) => fetch(...a) } = {}) {
       campaign_id: String(c.campaign_id),
       campaign_name: c.campaign_name,
       automation: c.campaign_automation_type ?? null,
+      objective_type: c.objective_type ?? null,
+      // Thiếu budget_optimize_on thì coi là không rõ (null): guard không cho đổi ngân sách.
+      campaign_cbo: typeof c.budget_optimize_on === 'boolean' ? c.budget_optimize_on : null,
+      ...(level === 'ad' ? {} : { budget: Number(o.budget) || 0, budget_mode: o.budget_mode ?? null, create_time: o.create_time ?? null }),
       ...(o.adgroup_id && level === 'ad' ? { adgroup_id: String(o.adgroup_id) } : {}),
     };
+  }
+
+  /** Ad group hoặc ad của các campaign. Lọc lại theo campaign_id, không phụ thuộc việc TikTok có áp bộ lọc hay không. */
+  async function listChildren(level, campaignIds) {
+    const ids = new Set(campaignIds.map(String));
+    if (!ids.size) return [];
+    // Bộ lọc nhận tối đa 100 ID; nhiều hơn thì đọc cả tài khoản.
+    const filtering = ids.size <= 100 ? { campaign_ids: [...ids] } : undefined;
+    return (await getAll(LEVELS[level].path, { filtering })).filter((o) => ids.has(String(o.campaign_id)));
   }
 
   /** Lệnh ghi duy nhất. Guard chạy ngay trước khi gửi, không có đường vòng, không tự gửi lại. */
@@ -170,5 +184,5 @@ export function createClient(cfg, { fetchImpl = (...a) => fetch(...a) } = {}) {
     return request('POST', path, { ...params, advertiser_id: cfg.accountId });
   }
 
-  return { get, getAll, advertiserInfo, listCampaigns, report, fetchTarget, postGuarded };
+  return { get, getAll, advertiserInfo, listCampaigns, report, fetchTarget, listChildren, postGuarded };
 }

@@ -8,12 +8,15 @@ Tài liệu dùng chung project `mcp-ads-external-agent-prod` với bản Facebo
 
 | Tài nguyên | Tên | Code kiểm tra? |
 |---|---|---|
-| Cloud Run service | `kids-service-mcp-tiktok-ads-marketing-main` | ✅ khác thì từ chối khởi động |
-| Firestore database | `kids-firestore-mcp-tiktok-ads-marketing-main` | ✅ |
-| Secret | `kids_secret_marketing_{trường}_main` | ✅ |
+| Cloud Run service | `kids-service-mcp-tiktok-ads-mkt-general` | ✅ khác thì từ chối khởi động |
+| Firestore database | `kids-firestore-mcp-tiktok-ads-mkt-general` | ✅ |
+| Secret | `kids_secret_mkt_{trường}_general` | ✅ |
 | Service account | `sa-runtime-mcp-tiktok-ads` | Không |
-| Google OAuth client | `kids-oauth2-mcp-tiktok-ads-marketing-main` | Không |
-| Cloud Build trigger | `kids-trigger-mcp-tiktok-ads-marketing-main` (nhánh `main`), chạy bằng `sa-deploy-build-artifact-reg` dùng chung với bản Facebook | Không |
+| Google OAuth client | `kids-oauth2-mcp-tiktok-ads-mkt-general` | Không |
+| Cloud Build trigger | `kids-trigger-mcp-tiktok-ads-mkt-general` (nhánh `main`), chạy bằng `sa-deploy-build-artifact-reg` dùng chung với bản Facebook | Không |
+| Connector trên claude.ai | `kids-connector-mcp-tiktok-ads-mkt-general` (mỗi tài khoản một connector) | Không |
+
+`DEPARTMENT` viết tắt, `ACCOUNT` đặt theo mục đích của tài khoản; code từ chối `main`, `default`, `prod`, `production`, `primary`. Trước 1.1.0 là `marketing` · `main`: bản 1.1.0 trở đi không khởi động trên service tên cũ.
 
 ### Cấu hình gcloud riêng, không ảnh hưởng project khác trên máy
 
@@ -40,14 +43,14 @@ gcloud config list                                 # kiểm tra: project = mcp-a
 PROJECT=mcp-ads-external-agent-prod
 REGION=asia-southeast1
 COMPANY=kids
-DEPARTMENT=marketing
-ACCOUNT=main
+DEPARTMENT=mkt
+ACCOUNT=general
 SERVICE=$COMPANY-service-mcp-tiktok-ads-$DEPARTMENT-$ACCOUNT
 DB=$COMPANY-firestore-mcp-tiktok-ads-$DEPARTMENT-$ACCOUNT
 SA_NAME=sa-runtime-mcp-tiktok-ads
 SA=$SA_NAME@$PROJECT.iam.gserviceaccount.com
 S=${COMPANY}_secret_${DEPARTMENT}                  # tiền tố secret
-IMAGE=$REGION-docker.pkg.dev/$PROJECT/mcp-tiktok-ads/v1.0.0   # đúng version trong package.json
+IMAGE=$REGION-docker.pkg.dev/$PROJECT/mcp-tiktok-ads/v1.1.0   # đúng version trong package.json
 ```
 
 ## 1. API và Artifact Registry (một lần cho cả project)
@@ -92,7 +95,7 @@ Console → **APIs & Services**:
 
 ## 4. Secret
 
-| Secret (`$S` = `kids_secret_marketing`) | Giá trị | Bắt buộc |
+| Secret (`$S` = `kids_secret_mkt`) | Giá trị | Bắt buộc |
 |---|---|---|
 | `${S}_tiktok_token_access_${ACCOUNT}` | Token của app MCP riêng, không dùng token ETL | ✓ |
 | `${S}_tiktok_account_id_${ACCOUNT}` | Advertiser ID, chỉ chữ số | ✓ |
@@ -135,6 +138,6 @@ gcloud run deploy $SERVICE --image=$IMAGE --region=$REGION --service-account=$SA
 
 ## 6. Nối với Claude
 
-claude.ai → **Settings → Connectors → Add custom connector**, URL `$URL/mcp`, đăng nhập bằng email trong `ALLOWED_EMAILS`. Gọi `check` trước tiên.
+claude.ai → **Settings → Connectors → Add custom connector**, tên `kids-connector-mcp-tiktok-ads-mkt-general`, URL `$URL/mcp`, đăng nhập bằng email trong `ALLOWED_EMAILS`. Gọi `check` trước tiên.
 
 Không bật quyền ghi của connector TikTok chính thức trên cùng tài khoản: đường đó bỏ qua guard và bước duyệt.

@@ -1,0 +1,12 @@
+{
+  "_note": "Tài khoản ACCOUNT=general (COMPANY=kids, DEPARTMENT=mkt). Không bí mật. Token, advertiser ID, ID sheet nằm ở Secret Manager.",
+  "environment": "prod",
+  "label": "KidsPlaza",
+  "allow_write": false,
+  "_allow_write": "Giai đoạn 1 chỉ đọc. Chỉ mở khi người dùng chốt quy tắc TikTok, app có quyền ghi và đã thử trên campaign thật.",
+  "allow_activate": false,
+  "allow_create": false,
+  "_allow_create": "Cho agent tạo campaign, ad group, ad và đặt Total limit. create_status: DISABLE tạo ở trạng thái tắt, ENABLE chạy ngay sau khi duyệt (cần allow_activate).",
+  "create_status": "DISABLE",
+  "tracks": []
+}

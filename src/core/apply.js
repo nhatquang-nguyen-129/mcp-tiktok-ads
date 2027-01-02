@@ -3,11 +3,85 @@
 // preflight (đọc lại sheet ngân sách và TikTok + chạy lại guard mọi op) → ghi sheet (nếu có, một lệnh) → gửi TikTok tuần tự,
 // kiểm kill switch trước TỪNG bước, dừng ở lỗi đầu tiên. Sheet ghi lỗi thì không gửi gì lên TikTok.
 
-import { assertWriteAllowed, GuardError, HaltError } from '../guard/index.js';
+import { assertWriteAllowed, isCreate, formatVnd, GuardError, HaltError } from '../guard/index.js';
 import { guardConfig } from '../config.js';
-import { STATUS, planHash, validatePlanStructure, effectiveStatus, sheetOpsOf, adsOpsOf } from './plans.js';
+import { STATUS, planHash, validatePlanStructure, effectiveStatus, sheetOpsOf, adsOpsOf, resolveRefs } from './plans.js';
+import { sparkInfo } from './readers.js';
+import { resolveRuleText } from '../agent-config.js';
+import { redact, registerSecret } from '../redact.js';
 import { sheetPreflight } from './budgetsheet.js';
-import { startOfDayVN } from '../format.js';
+import { startOfDayVN, formatTimeVN } from '../format.js';
+
+const isRef = (v) => typeof v === 'string' && v.startsWith('$ref:');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Ad code không được nằm trong nhật ký hay thông báo. */
+const logParams = (op) => (op.params.auth_code ? { auth_code: '***' } : op.params);
+
+/**
+ * Đối tượng để guard xác minh, đọc MỚI từ TikTok ngay trước khi chạy. Thao tác tạo: đọc đối tượng cha; cha tạo trong cùng plan thì dùng
+ * thông tin trong plan (ID thật điền sau khi tạo).
+ */
+async function freshTarget(client, op, ctx) {
+  const t = op.target;
+  if (!isCreate(op.path)) {
+    const now = await client.fetchTarget(t.type, t.id);
+    if (op.path === '/campaign/update/' || op.path === '/adgroup/budget/update/') {
+      if (now.budget !== t.budget || now.budget_mode !== t.budget_mode) throw new Error(`Ngân sách đã đổi từ lúc lập plan (${formatVnd(t.budget)} → ${formatVnd(now.budget)}): lập plan mới.`);
+      if (now.name !== t.name) throw new Error('Tên đã đổi từ lúc lập plan: lập plan mới.');
+    }
+    return now;
+  }
+  if (op.path === '/campaign/create/') {
+    ctx.camps ??= await client.listCampaigns();
+    if (!t.allow_duplicate && ctx.camps.some((c) => c.campaign_name === op.params.campaign_name && c.operation_status !== 'DELETE')) throw new Error(`Đã có campaign mang tên ${op.params.campaign_name} (tạo sau lúc lập plan): lập plan mới.`);
+    return t;
+  }
+  if (op.path === '/ad/create/' && !isRef(t.adgroup_id)) {
+    const g = await client.fetchTarget('adgroup', t.adgroup_id);
+    const n = (await client.listChildren('ad', [g.campaign_id])).filter((a) => String(a.adgroup_id) === g.id).length;
+    return { ...g, type: 'ad', id: null, name: t.name, adgroup_id: g.id, ad_count: n };
+  }
+  if (isRef(t.campaign_id)) return t;
+  const c = await client.fetchTarget('campaign', t.campaign_id);
+  if (c.name !== t.campaign_name) throw new Error(`Campaign ${c.id} đã đổi tên từ lúc lập plan: lập plan mới.`);
+  return { ...t, account_id: c.account_id, automation: c.automation, objective_type: c.objective_type, campaign_cbo: c.campaign_cbo };
+}
+
+/** Sau khi TikTok nhận lệnh: lấy ID mới, hoặc đọc lại để chắc số đã đổi. Trả { id, note? }; không xác nhận được thì ném lỗi, plan dừng. */
+async function confirm(client, cfg, op, params, res, now) {
+  const created = { '/campaign/create/': res?.campaign_id, '/adgroup/create/': res?.adgroup_id, '/ad/create/': res?.ad_ids?.[0] };
+  if (Object.hasOwn(created, op.path)) {
+    const id = String(created[op.path] ?? '');
+    if (!/^\d+$/.test(id)) throw new Error('TikTok nhận lệnh nhưng không trả ID.');
+    return { id };
+  }
+  if (op.path === '/tt_video/authorize/') {
+    let p = await sparkInfo(client, params.auth_code).catch(() => null);
+    if (!p?.identityId) {
+      await sleep(cfg.retryMs ?? 3000);
+      p = await sparkInfo(client, params.auth_code);
+    }
+    if (p.itemId !== op.target.item_id) throw new Error(`ad code là của bài ${p.itemId ?? '?'}, khác bài ${op.target.item_id} trong link.`);
+    if (p.type !== 'VIDEO') throw new Error(`bài ${p.itemId} là ${p.type ?? 'không rõ loại'}, không phải video.`);
+    if (p.identityType !== 'AUTH_CODE' || !p.identityId) throw new Error(`TikTok trả identity loại ${p.identityType ?? '?'}, cần AUTH_CODE.`);
+    if (p.authEnd !== null && p.authEnd <= now) throw new Error('ad code đã hết hạn.');
+    return { id: p.identityId, note: p.authEnd === null ? null : `Ủy quyền bài ${p.itemId} có hạn đến ${formatTimeVN(new Date(p.authEnd).toISOString())}.` };
+  }
+  if (op.path === '/campaign/update/' || op.path === '/adgroup/budget/update/') {
+    const want = params.campaign_name ?? params.budget?.[0]?.budget ?? params.budget;
+    const read = async () => {
+      const t = await client.fetchTarget(op.target.type, op.target.id);
+      return params.campaign_name === undefined ? t.budget : t.name;
+    };
+    let got = await read();
+    if (got !== want) {
+      await sleep(cfg.retryMs ?? 3000); // TikTok có thể cập nhật chậm vài giây
+      got = await read();
+    }
+    if (got !== want) throw new Error(`đọc lại thấy ${typeof got === 'number' ? formatVnd(got) : got}, khác giá trị vừa gửi.`);
+  }
+  return { id: op.target.id };
+}
 
 async function assertNotHalted(store) {
   const h = await store.getHalt();
@@ -47,6 +121,7 @@ export async function applyPlan(store, client, cfg, planId, { by, now = () => Da
     return { ...r, status: STATUS.APPLYING, apply_started_at: new Date(now()).toISOString(), apply_by: by ?? null };
   });
   validatePlanStructure(plan, cfg);
+  for (const op of plan.ops) if (op.params?.auth_code) registerSecret(op.params.auth_code);
   const base = { plan_id: planId, plan_sha256: plan.sha256 };
 
   const sheetOps = sheetOpsOf(plan); // luôn đứng đầu plan
@@ -57,6 +132,7 @@ export async function applyPlan(store, client, cfg, planId, { by, now = () => Da
   // ---- Preflight: đọc lại sheet và TikTok, chạy lại toàn bộ guard với dữ liệu MỚI. Có lỗi thì không ghi gì cả. ----
   const gcfg = guardConfig(cfg);
   const targets = [];
+  const ctx = {};
   const problems = [];
   if (k) {
     try {
@@ -67,11 +143,13 @@ export async function applyPlan(store, client, cfg, planId, { by, now = () => Da
   }
   for (const [j, op] of adsOps.entries()) {
     try {
-      const target = await client.fetchTarget(op.target.type, op.target.id);
-      assertWriteAllowed({ method: op.method, path: op.path, params: op.params }, { config: gcfg, target });
+      const target = await freshTarget(client, op, ctx);
+      assertWriteAllowed({ method: op.method, path: op.path, params: op.params }, { config: gcfg, target, allowRefs: true });
+      // Giờ bắt đầu nằm ở quá khứ thì TikTok từ chối sau khi campaign đã tạo: dừng trước.
+      if (op.params.schedule_start_time && Date.parse(`${op.params.schedule_start_time.replace(' ', 'T')}Z`) <= now()) throw new Error('Giờ bắt đầu chạy đã qua: lập plan mới.');
       targets[j] = target;
     } catch (e) {
-      problems.push(`#${k + j + 1}: ${e.message}`);
+      problems.push(redact(resolveRuleText(`#${k + j + 1}: ${e.message}`, cfg.agent?.refs)));
     }
   }
   if (problems.length) {
@@ -102,28 +180,51 @@ export async function applyPlan(store, client, cfg, planId, { by, now = () => Da
       await store.appendAction({ ...base, event: 'op', op_index: i + 1, method: 'SHEET', endpoint: cell, payload: o.params, result: { ok: true } });
       done.push({ n: i + 1, id: cell, what: `${o.summary?.object ?? cell} · ${o.params.column} → ${o.params.new}` });
     }
-    // Đọc lại để xác nhận: ô nào lệch thì ghi vào kết quả, không ghi lại.
+    // Đọc lại để xác nhận: lệch hoặc không đọc được thì ghi vào kết quả, không ghi lại.
     try {
       const again = sheetOps.map((o) => ({ ...o, params: { ...o.params, old: o.params.new } }));
-      const mismatch = (await sheetPreflight(sheets.read, cfg, { ...plan, ops: again }, now())).filter((p) => /đã đổi từ/.test(p));
+      const mismatch = (await sheetPreflight(sheets.read, cfg, { ...plan, ops: again }, now())).filter((p) => !/phân bổ đầu tháng chỉ ghi vào ô trống/.test(p)); // ô initial vừa ghi thì đương nhiên hết trống
       if (mismatch.length) verify = mismatch;
     } catch {
       verify = ['Đã ghi sheet nhưng không đọc lại được để xác nhận.'];
     }
+    // Phần TikTok tính theo số mới của sheet: chưa xác nhận được thì không gửi.
+    if (verify && adsOps.length) {
+      await store.appendAction({ ...base, event: 'sheet_verify_failed', verify });
+      const r = await stop(k + 1, `Đọc lại sheet sau khi ghi không khớp: ${verify.join(' ')} Chưa gửi gì lên TikTok; kiểm tra sheet rồi lập plan mới.`);
+      await store.updatePlan(planId, (x) => ({ ...x, result: { ...x.result, verify } }));
+      return { ...r, verify };
+    }
   }
+  const ids = new Map(); // ref → ID thật vừa tạo
+  const notes = [];
   for (const [j, op] of adsOps.entries()) {
     const i = k + j;
     const entry = { ...base, event: 'op', op_index: i + 1, method: op.method, endpoint: op.path };
+    let params;
+    let res;
     try {
       await assertNotHalted(store); // kill switch bật giữa chừng => dừng ngay
-      const res = await client.postGuarded(op.path, op.params, { target: targets[j] });
-      await store.appendAction({ ...entry, payload: op.params, result: { ok: true, response: res } });
-      done.push({ n: i + 1, id: op.target.id, what: op.summary?.object ?? op.path });
+      params = resolveRefs(op.params, ids);
+      res = await client.postGuarded(op.path, params, { target: resolveRefs(targets[j], ids, { lenient: true }) });
     } catch (e) {
-      await store.appendAction({ ...entry, payload: op.params, result: { ok: false, error: e.message, code: e.code } });
-      return stop(i + 1, e.message);
+      const error = redact(resolveRuleText(e.message, cfg.agent?.refs));
+      await store.appendAction({ ...entry, object_id: op.target.id, payload: logParams(op), result: { ok: false, error, code: e.code } });
+      return stop(i + 1, error);
+    }
+    try {
+      const r = await confirm(client, cfg, op, params, res, now());
+      if (op.ref) ids.set(op.ref, r.id);
+      if (r.note) notes.push(r.note);
+      await store.appendAction({ ...entry, object_id: r.id, payload: logParams({ params }), result: { ok: true, response: op.params.auth_code ? null : res } });
+      done.push({ n: i + 1, id: r.id, what: `${op.summary?.object ?? op.path}${op.ref && op.target.type !== 'post' ? ` (${r.id})` : ''}` });
+    } catch (e) {
+      const error = redact(`Đã gửi lệnh nhưng chưa xác nhận được: ${e.message} Kiểm tra trên TikTok Ads Manager trước khi làm tiếp.`);
+      await store.appendAction({ ...entry, object_id: op.target.id, payload: logParams({ params }), result: { ok: true, unconfirmed: true, error } });
+      return stop(i + 1, error);
     }
   }
+  if (notes.length) verify = [...(verify ?? []), ...notes];
   await store.updatePlan(planId, (r) => ({ ...r, status: STATUS.DONE, result: { done, ...(verify ? { verify } : {}) } }));
   await store.appendAction({ ...base, event: 'plan_done', ...(verify ? { verify } : {}) });
   return { ok: true, status: STATUS.DONE, done, total: plan.ops.length, ...(verify ? { verify } : {}) };

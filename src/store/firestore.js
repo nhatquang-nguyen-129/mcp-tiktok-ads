@@ -2,6 +2,8 @@
 // Collection: plans, actions (chỉ thêm), control/halt, kv_<kind> (dữ liệu OAuth, có hạn).
 // Security rules của Firestore phải chặn mọi truy cập từ client; chỉ service account của Cloud Run đọc ghi.
 
+import { lastBudgetTime } from './memory.js';
+
 export async function createFirestoreStore({ projectId, databaseId } = {}) {
   const { Firestore, FieldValue } = await import('@google-cloud/firestore');
   const db = new Firestore({ projectId, ...(databaseId ? { databaseId } : {}), ignoreUndefinedProperties: true });
@@ -51,6 +53,11 @@ export async function createFirestoreStore({ projectId, databaseId } = {}) {
         const { _server_time, ...rest } = d.data();
         return rest;
       }).sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    },
+    async lastBudgetChange(adgroupId) {
+      // Lọc một trường bằng nhau: không cần index ghép.
+      const s = await actions.where('object_id', '==', String(adgroupId)).get();
+      return lastBudgetTime(s.docs.map((d) => d.data()));
     },
     async getHalt() {
       const s = await haltDoc.get();

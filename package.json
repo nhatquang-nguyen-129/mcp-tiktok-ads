@@ -1,6 +1,6 @@
 {
   "name": "mcp-tiktok-ads",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "MCP server nội bộ trên Google Cloud Run để Claude vận hành TikTok Ads, có guard và duyệt phía server.",
   "type": "module",

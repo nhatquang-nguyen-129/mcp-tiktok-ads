@@ -1,0 +1,26 @@
+{
+  "_note": "Phần riêng của business cho agent: hướng dẫn thêm khi kết nối (instructions), mô tả thêm cho từng tool (tools), mã rule trong thông báo (rule_refs).",
+  "instructions": "KidsPlaza: người dùng gửi bài để chạy thì làm theo post-ads.md: chỉ Reach và Video, loại khác thì từ chối; bài thường set bằng ID bài, Spark Ads thì phải có ad code. Camp Reach chưa có thông số nên chưa tạo được. Mục \"Cần người dùng chốt\" trong đó thì hỏi, không tự chọn. Chỉ dùng quy tắc có trong get_rules của server này; quy tắc ghi \"tạm\" thì nói rõ với người dùng là tạm lấy theo Facebook. Không tự lấy thêm quy tắc Facebook, không tự suy ra quy tắc.",
+  "tools": {
+    "report_budget": "KidsPlaza (budget.md): chỉ dòng KIDS · TikTok; trần ở tab budget_cap.",
+    "suggest_budget_allocation": "KidsPlaza (budget.md B3, tạm theo Facebook): mặc định chỉ gợi ý Category, Local, HeroSKU, trừ Livestream; số chỉ là 5.000.000 ₫ hoặc bội số của 10.000.000 ₫.",
+    "suggest_budget_transfers": "KidsPlaza (budget.md B1): không bao giờ chuyển tiền sang nền tảng khác.",
+    "plan_budget_transfer": "KidsPlaza (budget.md B1): người dùng muốn chuyển giữa TikTok và Facebook / Google thì từ chối.",
+    "plan_post_ads": "KidsPlaza (post-ads.md): campaign_name 10 thành phần, ví dụ Video|KIDS|NAT|Nutrition|2027|Jan|6sView|Category|SuaBot|SuaBot; adgroup_name 9 thành phần, ví dụ NAT|All|1844|Broad|Video|PRM|Acquisition|Other|Ads. Camp MeBau ghi Female và 1834.",
+    "plan_set_budget": "KidsPlaza (post-ads.md P22, P23): 200.000 đến 400.000 ₫/ngày, cách nhau ít nhất 24 giờ. Người dùng muốn cao hơn 400.000 ₫ thì nói rõ server chặn, phải đặt tay.",
+    "optimize_spend": "KidsPlaza (post-ads.md P27): lệnh \"tối ưu chi tiêu\"."
+  },
+  "rule_refs": {
+    "ad_code": "P10",
+    "audience": "P16",
+    "budget_change": "P23",
+    "budget_row": "P5",
+    "daily_budget": "P22",
+    "enough_budget": "P24",
+    "glide": "P27",
+    "settings_missing": "P1",
+    "short_run": "P26",
+    "structure": "P2",
+    "total_limit": "P12"
+  }
+}

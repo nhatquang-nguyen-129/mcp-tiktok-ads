@@ -6,11 +6,13 @@ Kiến trúc và tech stack đồng bộ với `mcp-facebook-ads`. Trong repo n�
 
 ## Trạng thái
 
-Giai đoạn 1, **chỉ đọc** (`allow_write: false`). Chưa deploy, chưa gọi TikTok API thật lần nào từ repo này.
+Giai đoạn 1, **chỉ đọc** (`allow_write: false`). Bản 1.0.0 đã deploy với tên cũ `marketing` · `main`; từ 1.1.0 là `mkt` · `general`.
 
-- [ ] App TikTok riêng, token và 5 secret (docs/01, docs/03). Người dùng làm.
+- [ ] Tạo tài nguyên tên mới `mkt` · `general` (docs/03) rồi xoá tài nguyên tên cũ. Người dùng làm.
 - [ ] Chạy `check`, đối chiếu `report` với TikTok Ads Manager, xác minh danh sách ở docs/02 mục 6.
-- [ ] Người dùng chốt quy tắc TikTok (`rules/kids/marketing/README.md`), gồm các quy tắc ngân sách tạm ở `budget.md`.
+- [ ] Người dùng chốt quy tắc TikTok (`rules/kids/mkt/README.md`), gồm các quy tắc tạm ở `budget.md` và P10, P23, P27 ở `post-ads.md`; thông số camp `Reach`.
+- [ ] Điền `location_id` 12 tỉnh vào `post-ads.json` (`search_locations`, người dùng đối chiếu).
+- [ ] Thử lệnh ghi lần đầu trên campaign thật: chưa endpoint ghi nào được kiểm chứng (docs/02 mục 6).
 - [ ] Đối chiếu `naming.json` và `budget-sheet.json` với tên campaign và sheet thật.
 - [ ] Nhánh Smart+ cho lệnh ghi: hầu hết ad đang chạy là Smart+.
 
@@ -20,9 +22,10 @@ Xong việc nào thì xoá dòng đó.
 
 - **Bí mật chỉ qua Secret Manager.** Claude không đọc, in, hỏi, nhờ dán hay tự tạo token, advertiser ID, ID sheet.
 - **Chỉ `src/tiktok.js` gọi TikTok API.** Không gọi trực tiếp bằng curl, script hay `node -e`.
-- Không tự đổi `allow_write`, `allow_activate`, `tracks`: người dùng quyết định.
+- Đặt tên (người dùng chốt 2027-01-02): `DEPARTMENT` viết tắt (`mkt`), `ACCOUNT` theo mục đích của tài khoản (`general`), đồng bộ với `mcp-facebook-ads`. Secret ID sheet ngân sách dùng chung hai bản.
+- Không tự đổi `allow_write`, `allow_activate`, `allow_create`, `create_status`, `tracks`: người dùng quyết định.
 - **Code generic, phần riêng của business chỉ nằm trong `rules/{COMPANY}/{DEPARTMENT}/`** hoặc biến môi trường. Không thêm tool nhận company, account hay advertiser làm tham số.
-- Không lấy quy tắc Facebook áp cho TikTok khi người dùng chưa chốt. Quy tắc tương đồng người dùng cho mang sang thì ghi rõ là **tạm** (`budget.md` B2 đến B5).
+- Không lấy quy tắc Facebook áp cho TikTok khi người dùng chưa chốt. Quy tắc tương đồng người dùng cho mang sang thì ghi rõ là **tạm** (`budget.md` B2 đến B5, `post-ads.md` P23, P27).
 - Agent: câu hỏi trả lời trong chat, plan chỉ để duyệt thay đổi; một đề xuất = một link, đặt ở dòng cuối. **Không bao giờ chuyển tiền giữa các nền tảng.**
 - Sửa `src/guard/` thì phải có test và nêu rõ trong báo cáo để người dùng review. Không khớp quy tắc cho phép thì từ chối.
 - Không thêm tool để duyệt plan, bật/tắt dừng khẩn cấp hay đọc bí mật. `/approve`, `/halt` chỉ dành cho người.
@@ -58,6 +61,7 @@ npm run demo    # trang duyệt với dữ liệu giả ở http://localhost:878
 | `Z` (hotfix) | **Bản vá (hotfix)**: sửa lỗi nhỏ, không đổi tính năng | `1.4.2 → 1.4.3` | – |
 
 - Bản phát hành chỉ tăng `Z` (`Z + 1`) gọi là **bản vá (hotfix)**.
+- `Y` và `Z` tối đa 9 (Artifact Registry xếp tag theo chữ). Sau `x.9.z` thì lên major tiếp theo.
 - Nguồn version duy nhất: `version` trong `package.json`; `_IMAGE` trong `cloudbuild.yaml` phải khớp (có test).
 - Khi phát hành lên `main`: cập nhật `package.json` và gắn git tag `vX.Y.Z`.
 

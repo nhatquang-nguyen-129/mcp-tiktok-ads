@@ -221,6 +221,25 @@ describe('gộp plan', () => {
     await rejects(apply(s, id), 'PLAN_REJECTED');
     assert.deepEqual([s.sheets.writes.length, s.t.posts().length], [0, 0]);
   });
+  test('đọc lại sheet sau khi ghi không khớp hoặc không đọc được => dừng, không gửi TikTok', async () => {
+    const breaks = [
+      (s) => (s.sheets.tabs.m122026[1][11] = 5),
+      (s) => s.sheets.tabs.m122026.forEach((r, i) => r.splice(0, 0, i ? '' : 'ghi_chu')),
+      (s) => { s.sheets.read = async () => { throw new Error('503'); }; },
+    ];
+    for (const [i, change] of breaks.entries()) {
+      const s = setup();
+      const rec = await combine(s, await save(s, await transfer(s), await status(s)));
+      await approvePlan(s.store, rec.plan_id, { by, sha256: rec.sha256, now });
+      const write = s.sheets.write;
+      s.sheets.write = async (u) => { await write(u); change(s); };
+      const r = await apply(s, rec.plan_id);
+      assert.deepEqual([r.ok, r.failedAt, r.done.length, s.t.posts().length], [false, 3, 2, 0], `trường hợp ${i + 1}`);
+      const saved = await s.store.getPlan(rec.plan_id);
+      assert.equal(saved.status, 'stopped');
+      assert.ok(saved.result.verify.length);
+    }
+  });
   test('mâu thuẫn, vượt trần khi cộng lại, plan không còn chờ duyệt => từ chối', async () => {
     const s = setup();
     const merge = async (...plans) => mergePlans(s.cfg, await save(s, ...plans));

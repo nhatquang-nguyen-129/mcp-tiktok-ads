@@ -6,8 +6,8 @@
 |---|---|---|
 | `naming.json` | Thứ tự 10 thành phần trong tên campaign | Đã đối chiếu với một camp thật |
 | `budget.md`, `budget-sheet.json` | Tìm dòng ngân sách TikTok, trần, phân bổ, điều chuyển | Tạm theo Facebook, chưa thử với sheet thật |
-| `post-ads.md` | Quy trình set camp từ bài, gồm Spark Ads | Đã chốt phần lớn cho `Reach`, `Video`; còn 2 câu hỏi ở cuối file |
-| `account.json` | Chế độ đọc / ghi, track agent được làm | Chỉ đọc |
+| `post-ads.md`, `post-ads.json` | Quy trình và thông số set camp từ bài, gồm Spark Ads | `Video` đã chốt phần lớn; `Reach` chưa có thông số; câu hỏi còn lại ở cuối file |
+| `account.json` | Chế độ đọc / ghi, quyền tạo, track agent được làm | Chỉ đọc |
 
 ## Tên campaign
 
@@ -15,7 +15,7 @@
 
 ## Cần người dùng chốt trước khi mở ghi
 
-1. Hai câu hỏi ở cuối `post-ads.md`, và quy tắc ad code P10.
+1. Các câu hỏi ở cuối `post-ads.md`.
 2. Identity nào được dùng cho track nào.
 3. Campaign Smart+: agent được sửa những gì.
 4. Track nào agent được làm (`tracks` trong `account.json`).
@@ -25,5 +25,5 @@
 
 Cần người dùng quyết định vì con số là của Facebook:
 
-- Lệnh "tối ưu chi tiêu" hằng ngày.
+- Tự động chạy "tối ưu chi tiêu" hằng ngày. Hiện chỉ chạy khi người dùng hỏi (`optimize_spend`).
 - Campaign store location (`StoreSet`) chỉ tạo tay.

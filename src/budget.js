@@ -204,7 +204,16 @@ export function createBudgetLookup({ config, fetchTab, client, cacheMs = 60_000 
       const p = nameParts(name, naming);
       return p && p[naming.year] === parts[naming.year] && p[naming.month] === parts[naming.month] && config.match.every((x) => p[x.index] === parts[x.index]);
     };
-    const campaigns = (await client.listCampaigns()).filter((c) => same(c.campaign_name)).map((c) => ({ id: String(c.campaign_id), name: c.campaign_name, status: c.operation_status }));
+    const campaigns = (await client.listCampaigns()).filter((c) => same(c.campaign_name)).map((c) => ({
+      id: String(c.campaign_id),
+      name: c.campaign_name,
+      status: c.operation_status,
+      automation: c.campaign_automation_type ?? null,
+      cbo: typeof c.budget_optimize_on === 'boolean' ? c.budget_optimize_on : null,
+      limit: c.budget_mode === 'BUDGET_MODE_TOTAL' ? Math.round(Number(c.budget) || 0) : 0, // Total limit, 0 = không đặt
+      create_time: c.create_time ?? '',
+      spent: 0,
+    }));
     const mm = String(month).padStart(2, '0');
     const since = `${year}-${mm}-01`;
     const last = `${year}-${mm}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, '0')}`;
@@ -213,7 +222,10 @@ export function createBudgetLookup({ config, fetchTab, client, cacheMs = 60_000 
     // Lấy cả tài khoản rồi lọc theo ID: không phụ thuộc cú pháp filtering của báo cáo.
     const ids = new Set(campaigns.map((c) => c.id));
     const report = await client.report({ level: 'campaign', dimensions: ['campaign_id'], metrics: ['spend'], since, until: today < last ? today : last });
-    return { campaigns, spent: Math.round(report.filter((r) => ids.has(String(r.campaign_id))).reduce((a, r) => a + (Number(r.spend) || 0), 0)) };
+    const by = new Map();
+    for (const r of report) if (ids.has(String(r.campaign_id))) by.set(String(r.campaign_id), (by.get(String(r.campaign_id)) ?? 0) + (Number(r.spend) || 0));
+    for (const c of campaigns) c.spent = Math.round(by.get(c.id) ?? 0);
+    return { campaigns, spent: campaigns.reduce((a, c) => a + c.spent, 0) };
   }
 
   return async function lookup(campaignName, { now = Date.now() } = {}) {
@@ -275,6 +287,12 @@ export function budgetMarkdown(b) {
   const flag = { used_up: ' · ⚠️ TỔNG ≤ 0, kiểm tra lại sheet', over: ' · ⚠️ ĐÃ CHI VƯỢT TỔNG', low: ' · ⚠️ GẦN HẾT NGÂN SÁCH' }[budgetState(b)] ?? '';
   const spent = b.spent === null ? ' · chưa đọc được số đã chi' : ` · đã chi trong tháng ${formatVnd(b.spent)} (${b.campaigns.length} campaign cùng dòng) · còn ${formatVnd(b.remaining)}`;
   return `Ngân sách ${b.campaign} (tab ${b.tab}, dòng ${b.row}): tổng ${formatVnd(b.total)} = ban đầu ${formatVnd(b.initial)} + điều chỉnh ${formatVnd(b.adjusted)} + bổ sung ${formatVnd(b.additional)}${spent}${flag}`;
+}
+
+/** Total limit và số đã chi của từng campaign cùng dòng, cho read_budget. */
+export function budgetCampaignsMarkdown(b) {
+  if (!b.found || !b.campaigns?.length || b.spent === null) return '';
+  return b.campaigns.map((c) => `- ${c.id} (${c.status === 'ENABLE' ? 'bật' : 'tắt'}): Total limit ${c.limit ? formatVnd(c.limit) : 'chưa đặt'} · đã chi ${formatVnd(c.spent)}`).join('\n');
 }
 
 /** Một dòng ngắn cho bản gọn của plan. */

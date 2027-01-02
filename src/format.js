@@ -54,3 +54,19 @@ export function formatTimeVN(iso) {
   if (Number.isNaN(d.getTime())) return String(iso);
   return new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 }
+
+/** Giờ Việt Nam của một thời điểm: { y, m (1-12), d, h, mi }. */
+export function vnParts(ms) {
+  const t = new Date(ms + VN_OFFSET_MS);
+  return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), h: t.getUTCHours(), mi: t.getUTCMinutes() };
+}
+
+/** Thời điểm của một giờ Việt Nam (ms). */
+export const vnTime = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h, mi) - VN_OFFSET_MS;
+
+/** Giờ TikTok dùng trong API: "YYYY-MM-DD HH:MM:SS" UTC. Không đọc được => null. */
+export function parseUtc(s) {
+  const t = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(s ?? '')) ? Date.parse(`${String(s).replace(' ', 'T')}Z`) : NaN;
+  return Number.isFinite(t) ? t : null;
+}
+export const utcText = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');

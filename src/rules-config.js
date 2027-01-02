@@ -11,7 +11,7 @@ function readJson(dir, name) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-/** account.json. Thiếu allow_write / allow_activate => false (chỉ đọc); thiếu tracks => không track nào. Hàm thuần. */
+/** account.json. Thiếu allow_write / allow_activate / allow_create => false (chỉ đọc); thiếu tracks => không track nào. Hàm thuần. */
 export function parseAccount(json) {
   const bad = (m) => {
     throw new Error(`account.json: ${m}`);
@@ -23,9 +23,12 @@ export function parseAccount(json) {
     if (typeof v !== 'boolean') bad(`${k} phải là true hoặc false.`);
     return v;
   };
+  const createStatus = json.create_status ?? 'DISABLE';
+  if (!['ENABLE', 'DISABLE'].includes(createStatus)) bad('create_status phải là ENABLE hoặc DISABLE.');
+  if (createStatus === 'ENABLE' && json.allow_activate !== true) bad('create_status ENABLE cần allow_activate: true.');
   const tracks = json.tracks ?? [];
   if (!Array.isArray(tracks) || tracks.some((t) => typeof t !== 'string' || !/^[A-Za-z0-9]+$/.test(t))) bad('tracks phải là danh sách track (chữ và số).');
-  return Object.freeze({ environment: json.environment, label: json.label.trim(), allowWrite: flag('allow_write'), allowActivate: flag('allow_activate'), tracks: Object.freeze([...new Set(tracks)]) });
+  return Object.freeze({ environment: json.environment, label: json.label.trim(), allowWrite: flag('allow_write'), allowActivate: flag('allow_activate'), allowCreate: flag('allow_create'), createStatus, tracks: Object.freeze([...new Set(tracks)]) });
 }
 
 /** naming.json: thứ tự thành phần trong tên campaign, phải có objective, track, year, month. Thiếu agent_objectives => không loại nào được ghi. Hàm thuần. */

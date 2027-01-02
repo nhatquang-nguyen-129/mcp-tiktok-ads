@@ -9,6 +9,7 @@ const PROJECT_RE = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 const PRODUCT = 'mcp-tiktok-ads';
 const MAX_SERVICE_LEN = 49; // giới hạn tên service Cloud Run
 const MAX_DATABASE_LEN = 63; // giới hạn tên Firestore database
+const GENERIC_ACCOUNTS = Object.freeze(['main', 'default', 'prod', 'production', 'primary']);
 
 /** Đọc và kiểm tra COMPANY, PROJECT, DEPARTMENT, ACCOUNT (bắt buộc cả bốn). */
 export function readDeployment(env = process.env) {
@@ -21,16 +22,18 @@ export function readDeployment(env = process.env) {
   const dep = {
     company: get('COMPANY', PART_RE, 'chữ thường và số, bắt đầu bằng chữ, ví dụ kids'),
     project: get('PROJECT', PROJECT_RE, 'ID project GCP'),
-    department: get('DEPARTMENT', PART_RE, 'chữ thường và số, ví dụ marketing'),
-    account: get('ACCOUNT', PART_RE, 'chữ thường và số, ví dụ main hoặc test'),
+    department: get('DEPARTMENT', PART_RE, 'chữ thường và số, viết tắt, ví dụ mkt'),
+    account: get('ACCOUNT', PART_RE, 'chữ thường và số, theo mục đích của tài khoản, ví dụ general hoặc test'),
   };
+  // Tên tài khoản theo mục đích (người dùng chốt 2027-01-02, như mcp-facebook-ads): tên chung chung dễ nhầm khi có thêm tài khoản nên từ chối.
+  if (GENERIC_ACCOUNTS.includes(dep.account)) problems.push(`ACCOUNT="${dep.account}" (tên chung chung, đặt theo mục đích của tài khoản, ví dụ general)`);
   if (problems.length) throw new Error(`Thiếu hoặc sai biến môi trường: ${problems.join('; ')}. Từ chối khởi động.`);
   const service = serviceName(dep);
   if (service.length > MAX_SERVICE_LEN) throw new Error(`Tên service ${service} dài quá ${MAX_SERVICE_LEN} ký tự: rút ngắn DEPARTMENT hoặc ACCOUNT.`);
   return Object.freeze(dep);
 }
 
-/** "kids · marketing · main": nhãn hiển thị trong kết quả tool, bảng plan, trang duyệt. */
+/** "kids · mkt · general": nhãn hiển thị trong kết quả tool, bảng plan, trang duyệt. */
 export function deploymentLabel(dep) {
   return `${dep.company} · ${dep.department} · ${dep.account}`;
 }

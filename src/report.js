@@ -41,6 +41,8 @@ export function enrich(rows, level, adgroupResults = null) {
       cpm: num(r.cpm),
       results,
       cpr: results > 0 ? spend / results : null,
+      // Chỉ mục tiêu REACH. Reach là của riêng dòng này trên cả khoảng ngày: không cộng giữa các dòng.
+      costPerReach: isReach && num(r.reach) > 0 ? (spend / num(r.reach)) * 1000 : null,
     };
   });
 }
@@ -73,6 +75,7 @@ export function rowsMarkdown(rows, level) {
       cpm: formatVnd(r.cpm),
       results: formatNum(r.results),
       cpr: r.cpr === null ? '—' : r.cpr < 100 ? `${formatNum(r.cpr, 2)} ₫` : formatVnd(r.cpr),
+      costPerReach: r.costPerReach === null ? '—' : formatVnd(Math.round(r.costPerReach)),
     })),
     [
       { key: 'name', label: LEVEL_LABEL[level] },
@@ -87,10 +90,55 @@ export function rowsMarkdown(rows, level) {
       { key: 'cpm', label: 'CPM', align: 'right' },
       { key: 'results', label: 'Kết quả', align: 'right' },
       { key: 'cpr', label: 'Giá/KQ', align: 'right' },
+      { key: 'costPerReach', label: 'Chi phí/1.000 tiếp cận', align: 'right' },
     ]
   );
   // Không cộng kết quả: mỗi mục tiêu tính kết quả một kiểu.
   return `${table}\n\nTổng chi tiêu ${formatVnd(rows.reduce((s, r) => s + r.spend, 0))}. Kết quả do TikTok tính theo mục tiêu tối ưu (mục tiêu REACH: lượt hiển thị), không cộng hay so giữa các mục tiêu khác nhau.`;
+}
+
+function median(nums) {
+  const s = [...nums].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return !s.length ? null : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Hàm thuần. Campaign đắt so với trung vị CÙNG mục tiêu (mỗi mục tiêu tính kết quả một kiểu); đối tượng có tần suất cao. */
+export function analyzeRows(campaigns, adgroups, { expensiveRatio = 1.5, freqThreshold = 3 } = {}) {
+  const medians = new Map();
+  for (const o of new Set(campaigns.map((c) => c.objective))) medians.set(o, median(campaigns.filter((c) => c.objective === o && c.cpr !== null).map((c) => c.cpr)));
+  const price = (v) => `${formatNum(v, 2)} ₫`;
+  const expensive = [];
+  for (const c of campaigns) {
+    const med = medians.get(c.objective);
+    if (c.cpr !== null && med !== null && c.cpr > med * expensiveRatio) expensive.push({ ...c, reason: `Giá/KQ ${price(c.cpr)}, trên ${formatNum(expensiveRatio, 1)} lần trung vị ${price(med)} của ${c.objective || 'cùng mục tiêu'}` });
+    else if (c.results === 0 && c.spend > 0) expensive.push({ ...c, reason: `chi ${formatVnd(c.spend)} nhưng 0 kết quả` });
+  }
+  const highFreq = [...campaigns.map((r) => ({ ...r, level: 'campaign' })), ...adgroups.map((r) => ({ ...r, level: 'adgroup' }))].filter((r) => r.frequency >= freqThreshold);
+  return { medians, expensive, highFreq, freqThreshold };
+}
+
+/** Tổng hợp campaign đắt và tần suất cao. Chỉ đọc. */
+export async function analyze(client, opts = {}) {
+  const range = resolveRange(opts);
+  const [campaigns, adgroups] = await Promise.all([fetchRows(client, 'campaign', range), fetchRows(client, 'adgroup', range)]);
+  const head = `**PHÂN TÍCH** · ${range.since} → ${range.until} (giờ tài khoản, UTC+7)`;
+  if (!campaigns.length) return `${head}\n\nKhông có số liệu trong khoảng này.`;
+  const a = analyzeRows(campaigns, adgroups);
+  const list = (rows, f) => (rows.length ? rows.map(f) : ['- Không có.']);
+  return [
+    head,
+    '',
+    rowsMarkdown(campaigns, 'campaign'),
+    '',
+    '**Campaign đắt** (so trong cùng mục tiêu)',
+    ...list(a.expensive, (e) => `- ${e.name} (${e.id}): ${e.reason}`),
+    '',
+    `**Tần suất từ ${formatNum(a.freqThreshold, 1)} trở lên**`,
+    ...list(a.highFreq, (r) => `- [${LEVEL_LABEL[r.level]}] ${r.name} (${r.id}): tần suất ${formatNum(r.frequency, 2)}, chi ${formatVnd(r.spend)}`),
+    '',
+    'Chỉ là gợi ý để xem lại.',
+  ].join('\n');
 }
 
 export async function report(client, opts = {}) {

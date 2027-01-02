@@ -100,7 +100,7 @@ h1{font-size:20px;font-weight:700;margin:8px 0 6px;line-height:1.3;overflow-wrap
 .op:last-child{margin-bottom:0}
 .op-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .lvl{font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px}
-.lvl-campaign{background:#e7f0fd;color:#0b5cc5}.lvl-adgroup{background:#efe7fd;color:#6b3fc1}.lvl-ad{background:#fdf0e6;color:#b4530b}.lvl-other{background:var(--gray-bg);color:var(--muted)}
+.lvl-campaign{background:#e7f0fd;color:#0b5cc5}.lvl-adgroup{background:#efe7fd;color:#6b3fc1}.lvl-ad{background:#fdf0e6;color:#b4530b}.lvl-post,.lvl-other{background:var(--gray-bg);color:var(--muted)}
 
 .op-name{font-weight:600;overflow-wrap:anywhere}.id{color:var(--muted);font-weight:400;font-size:12px}
 .old{color:var(--muted);text-decoration:line-through}.arrow{color:var(--muted)}
